@@ -1,0 +1,96 @@
+# Generative AI usage — evidence log
+
+## Design phase (actual activity)
+The developer supplied Keyloop Scenario D and requested a FastAPI architecture with Tenacity, circuit breaker and senior architect/developer perspectives. ChatGPT proposed a system design, diagrams, API contracts, resilience policies, observability, security assumptions, testing and delivery roadmap. The developer then requested repository-ready documentation; ChatGPT drafted this bundle.
+
+## Representative prompts (paraphrased)
+- Design Phase 1 for the Unified Document Viewer using FastAPI, retry with Tenacity and circuit breaker.
+- Produce SYSTEM_DESIGN.md, PLAN.md, AGENTS.md, GENAI_USAGE.md and ADR files for implementation in the project.
+
+## AI-assisted decisions and trade-offs
+| Proposal | Alternative | Rationale / validation needed |
+|---|---|---|
+| Async scatter-gather | Sequential requests | Lower expected latency; prove overlap |
+| Ports and adapters | Direct calls in router | Isolate contracts; avoid excess abstraction |
+| No database/broker | Persist or queue search | No persistence requirement |
+| Partial results | Fail entire request | Preserve available documents; UI warning required |
+| Bounded retry and independent breaker | Retry all failures | Reduce amplification; test cancellation and concurrency |
+| Optional telemetry profile | Mandatory full stack | Keep demo easy to run |
+
+## Human review and evidence
+The developer requested the stack and documentation. Remaining choices are AI-proposed and pending approval. No human review outcome, source-code implementation, library compatibility test, benchmark or deployment has been verified in this design session. Preserve relevant conversation excerpts if permitted; redact sensitive information.
+
+## Implementation evidence template (append actual entries)
+| Date / phase | Prompt or task | AI output | Human decision / correction | Verification command and result | Commit or file |
+|---|---|---|---|---|---|
+| Pending | | | | | |
+
+## Responsible use
+Treat generated code as untrusted until reviewed and tested. Verify dependencies, edge cases, licensing and security. Never fabricate test output, human approvals or performance figures. Use synthetic data only; do not send dealership documents or secrets to AI tools. Final submission should distinguish AI assistance from developer decisions and measured evidence.
+
+## Phase 2 implementation evidence
+
+On 2026-11-28 the developer asked to review the existing environment and start
+Phase 2. Individual Phase 1 ADR approvals remain unrecorded. The assistant
+reused the root app/ and Python 3.12.10 .venv and added the FastAPI foundation,
+tests, dependency pins, CI workflow and local Docker configuration.
+
+Local verification: pytest passed 2 tests with a Starlette TestClient
+deprecation warning. Ruff lint and format checks passed. Mypy passed on 8
+files. uv pip check found all 28 installed packages compatible. Both health
+endpoints responded over HTTP on a local Uvicorn process. docker compose
+config --quiet passed, but the Docker engine was unavailable. Hosted CI
+has not run.
+
+## Phase 3 implementation evidence
+
+The developer requested Phases 3 and 4. The assistant added separate Sales
+and Service entry points with independent process state and a shared mock
+fixture implementation. Fault controls use dev/test-only environment
+settings. The phase boundary is pending review under AGENTS.md.
+
+pytest passed 19 tests (including 17 mock tests) with the existing TestClient
+deprecation warning. Ruff lint and format and mypy passed. Both standalone
+Uvicorn processes returned the expected payloads over local HTTP. Compose
+config parsed; container execution remains unverified.
+
+## Phase 4 implementation evidence
+
+The developer approved proceeding with Phase 4. The assistant implemented
+the aggregation route, provider port, HTTPX adapters, canonical mapping,
+typed outcomes and contract tests. Retry, hard deadlines, breaker and
+bulkheads remain in Phase 5.
+
+Verification on Python 3.12: pytest passed 34 tests (15 new) with the existing
+Starlette TestClient warning. Ruff lint/format and strict mypy passed. A local
+HTTP smoke test ran backend, Sales and Service as separate Uvicorn processes
+and returned COMPLETE with four documents. Compose config parsed. Container
+execution and hosted CI remain unverified.
+
+## Phase 5 implementation evidence
+
+The developer requested Phase 5. The assistant inspected the installed
+Tenacity implementation and published aiobreaker 1.1.0 source, then used a
+small local breaker with generation tickets. See ADR-005 for the source
+review and decision. No new runtime dependency was added.
+
+On Python 3.12 pytest passed 44 tests (10 new) with the existing TestClient
+deprecation warning. Ruff lint and format and strict mypy passed. Compose
+config parsed. A standalone HTTP smoke test with Sales in flaky mode and
+Service in normal mode returned COMPLETE with four documents. Hosted CI and
+container execution remain unverified.
+
+## Phase 7 implementation evidence
+
+The developer supplied an existing Elastic/Prometheus/Grafana Compose stack
+and requested Phase 7 before the UI. The assistant added structured stdout
+events, backend metrics, manual spans using route templates and W3C context,
+and an external-network Compose override. The integration guide includes
+PromQL and Kibana trace verification. No changes were made to the external
+Compose project.
+
+Local verification: pytest passed 45 tests including an in-memory trace test
+that verifies parent propagation to both mocks, request ID correlation and
+absence of VIN, query data and document titles. Ruff, mypy and merged Compose
+config passed. Docker daemon access was denied in the workspace, so the live
+Prometheus scrape and Elastic ingestion are pending.

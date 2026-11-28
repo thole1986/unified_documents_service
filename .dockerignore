@@ -1,0 +1,8 @@
+*
+!requirements.txt
+!app/
+!app/**
+**/__pycache__/
+!mock-services/
+!mock-services/**
+**/__pycache__/

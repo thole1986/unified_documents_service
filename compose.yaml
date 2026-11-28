@@ -1,0 +1,16 @@
+services:
+  backend:
+    build: .
+    environment:
+      APP_NAME: ${APP_NAME:-Unified Document Viewer}
+      SALES_URL: http://sales:8000
+      SERVICE_URL: http://service:8000
+    ports:
+      - "127.0.0.1:8000:8000"
+  sales:
+    build: .
+    command: ["python", "-m", "uvicorn", "sales:create_app", "--factory", "--app-dir", "mock-services", "--host", "0.0.0.0", "--no-access-log"]
+  service:
+    build: .
+    command: ["python", "-m", "uvicorn", "service:create_app", "--factory", "--app-dir", "mock-services", "--host", "0.0.0.0", "--no-access-log"]
+
