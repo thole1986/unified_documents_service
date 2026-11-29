@@ -8,3 +8,5 @@ __pycache__/
 .quality-context/
 .submission-checkout/
 .submission.zip
+node_modules/
+frontend/dist/

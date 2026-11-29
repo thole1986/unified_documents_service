@@ -1,6 +1,6 @@
 # Unified Document Viewer — System Design
 
-Keyloop Scenario D | Operate | v1.1 | Backend implemented and locally verified; ADR approval and UI pending
+Keyloop Scenario D | Operate | v1.1 | Backend and UI implemented locally | Browser demo and ADR review pending
 
 ## 1. Scope and requirements
 A dealership employee enters a VIN in one UI and sees a consolidated list of documents from two independent mocked dealership APIs, with the source clearly identified. Both requests must execute concurrently. The initial scope is document metadata, not PDF storage or download. Use synthetic data only. Partial results, resilience and telemetry are proposed enhancements, not explicit challenge requirements.
@@ -120,3 +120,11 @@ Confirm metadata-only scope, frontend choice, authentication expectations, provi
 ## 12. Submission implementation reconciliation (2026-11-29)
 
 Phase 09 reconciles this design with the backend implementation. Source-labelled metadata, concurrent aggregation, outcome mapping and resilience are covered by tests. Settings use dataclasses; resilience defaults are code-configured, not environment-configurable. Bulkheads allow ten active attempts and ten queued waiters per provider. Source is a string in the domain/port; the two HTTP adapters register SALES and SERVICE. Payload limits are implemented as 1 MiB and 1000 documents per provider. The implemented breaker uses synchronous no-await transitions, not a lock. React/TypeScript/Vite remains planned only. See docs/en/PHASE_09_REPORT.md for submission evidence and open gates.
+
+## 13. Phase 06 UI implementation (2026-11-29)
+
+The React, TypeScript and Tailwind client runs on Vite with a fixed same-origin
+proxy to the backend loopback port. It preserves document ordering and source
+identity, and visibly distinguishes partial empty results from complete empty
+results. See [Phase 06 report](docs/en/PHASE_06_REPORT.md) for verification and
+the remaining browser demo gate.

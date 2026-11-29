@@ -155,3 +155,16 @@ hosted CI, external ingestion, new benchmark or production readiness is claimed.
 Phase 09 backend handoff is prepared; its full gate remains unmet. No commit,
 push, publication or deployment was performed. The next work requires review and
 Phase 06 UI approval under the one-phase-at-a-time repository workflow.
+
+## Phase 06 implementation evidence (2026-11-29)
+
+The developer requested Phase 06 using React, TypeScript, Tailwind and Vite
+with separate components and cyan as the primary color. The assistant selected
+a feature-local search hook, a fixed Vite proxy, and runtime response validation.
+These implementation choices and the individual ADRs are pending review.
+
+Actual checks on Node.js 24.21.0 include 21 frontend tests, TypeScript and Vite
+build, ESLint, Prettier, and a live proxy smoke test with two independent mocks.
+The browser control host and native pipe were unavailable. The
+[Phase 06 report](docs/en/PHASE_06_REPORT.md) records what was verified and
+which browser checks remain.

@@ -1,0 +1,31 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Segoe UI", ui-sans-serif, system-ui, sans-serif;
+}
+
+@layer base {
+  body {
+    @apply m-0 bg-slate-50 text-base text-slate-900 antialiased;
+  }
+  button,
+  a,
+  input {
+    @apply outline-offset-4 focus-visible:outline-2 focus-visible:outline-cyan-700;
+  }
+  button {
+    @apply cursor-pointer;
+  }
+  ::selection {
+    @apply bg-cyan-100 text-cyan-950;
+  }
+}
+
+@layer components {
+  .panel {
+    @apply rounded-2xl border border-slate-200 bg-white shadow-xs;
+  }
+  .primary-button {
+    @apply flex shrink-0 items-center justify-center gap-2 rounded-lg bg-cyan-700 px-6 py-3 text-base font-semibold text-white transition-colors hover:bg-cyan-800 motion-reduce:transition-none;
+  }
+}

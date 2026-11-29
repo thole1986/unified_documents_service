@@ -1,6 +1,6 @@
 ﻿# Implementation plan — Unified Document Viewer
 
-Status: Backend Phases 2-5 and 7-9 implemented locally, pending review; full Phase 08/09 gates remain incomplete because Phase 06 UI is missing. Source-snapshot container startup and backend demo verified. Read SYSTEM_DESIGN.md, AGENTS.md and ADRs first. Work in small reviewable changes. Core challenge requirements take precedence over optional polish.
+Status: Phase 06 UI implemented locally and pending browser demo and review. Backend Phases 2-5 and 7-9 are implemented locally. Full Phase 08/09 gates remain incomplete. Source-snapshot container startup and backend demo verified. Read SYSTEM_DESIGN.md, AGENTS.md and ADRs first. Work in small reviewable changes. Core challenge requirements take precedence over optional polish.
 
 ## Phase 1 — Design approval
 - [ ] Review requirements, diagrams, contracts, failure matrix and ADRs.
@@ -37,10 +37,11 @@ Gate: both mock sources visible, invalid VIN causes zero calls, barrier-based te
 Gate: retry counts, no retry for permanent errors, timeout budget, OPEN zero calls, single half-open probe, stale completion, cancellation and isolation tests pass.
 
 ## Phase 6 — Minimal UI (core delivery)
-- [ ] Build React/TypeScript/Vite search form, consolidated list and source labels.
-- [ ] Handle loading, validation, empty, partial, unavailable and unexpected errors; prevent stale response overwriting newer search.
-- [ ] Use accessible labels and keyboard navigation; same-origin proxy or restricted CORS.
+- [x] Build React/TypeScript/Vite search form, consolidated list and source labels.
+- [x] Handle loading, validation, empty, partial, unavailable and unexpected errors; prevent stale response overwriting newer search.
+- [x] Use accessible labels and keyboard navigation; same-origin proxy or restricted CORS.
 Gate: browser demo satisfies all three core requirements; partial warning visible even when zero documents returned.
+Browser demo remains pending. See [Phase 06 report](docs/en/PHASE_06_REPORT.md) for component tests and live HTTP proxy verification.
 
 ## Phase 7 — Observability
 - [x] Add structured events and redaction tests; trace context propagation to both mocks.
@@ -54,15 +55,15 @@ Gate: logs correlate, metrics show retries and partial outcomes, traces demonstr
 - [x] Run documented light-load benchmark and report measured latency/throughput/error ratio; test one provider unavailable and recovery.
 - [x] Review dependency pins, secret scanning, input boundaries, resource cleanup and known limitations.
 Gate: CI green, no known critical defects, measured results documented without fabricated numbers.
-Backend suites pass locally and in Docker; browser smoke awaits unimplemented
-Phase 06. Hosted CI is unverified. Deadline/queue integration tests retain short
+Backend suites pass locally and in Docker. Browser smoke and hosted CI remain
+unverified. Deadline/queue integration tests retain short
 real async timeouts. See docs/en/PHASE_08_REPORT.md for evidence and limitations.
 
 ## Phase 9 — Submission
 - [ ] Verify clean checkout with docker compose up --build.
 - [x] Document demo VINs, API examples, commands, assumptions and troubleshooting.
 - [x] Update design and ADRs to reflect actual implementation; update GENAI_USAGE.md with actual evidence and recorded human requests (individual ADR approvals remain unrecorded).
-- [x] Demo backend normal search, empty result, transient retry, partial outage, breaker open and recovery. Browser demo awaits Phase 06.
+- [x] Demo backend normal search, empty result, transient retry, partial outage, breaker open and recovery. Browser demo remains pending.
 Gate: reviewer can run project without private services; every core requirement has evidence.
 Backend source-only snapshot build and demos passed. Final committed clean-checkout
 and UI evidence remain outstanding; Phase 09 is not fully accepted. See docs/en/PHASE_09_REPORT.md.
@@ -85,7 +86,7 @@ The backend checks run from the project root. See README.md for verified local c
 | 3 | Implemented locally, pending review | 19 tests passed overall; both mock processes served HTTP; lint, format, types and Compose config passed. |
 | 4 | Implemented locally, pending review | 34 tests passed overall, including a synchronization barrier and outcome matrix. Local HTTP smoke returned COMPLETE with 4 documents. Ruff, mypy and Compose config passed. |
 | 5 | Implemented locally, pending review | 44 tests passed overall; lint, format and mypy passed. Local flaky Sales recovered and search returned 4 documents. |
-| 6 | Not started | User requested Phase 7 next |
+| 6 | Implemented locally, browser demo and review pending | 21 frontend tests pass. Build, types, lint and formatting pass. Live HTTP proxy smoke passes for populated and empty VINs. |
 | 7 | Implemented locally, pending stack verification | Telemetry redaction/correlation test, lint, format, mypy and merged Compose config passed. |
 | 8 | Backend checks and measurement implemented; pending review, full gate incomplete | 53 tests pass locally and in Docker; Ruff, mypy and dependency compatibility pass. Normal/outage/recovery benchmark recorded in docs/en/PHASE_08_REPORT.md. UI absent; hosted CI unverified. |
 | 9 | Backend submission implemented; pending review, full gate incomplete | 57 tests, Ruff, mypy and compatibility passed; source-snapshot Compose build, normal/empty/retry/partial/open/recovery demos passed. UI and final committed clean checkout pending. |

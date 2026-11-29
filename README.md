@@ -1,9 +1,8 @@
 ﻿# Unified Document Viewer
 
-Async FastAPI backend consolidating synthetic document metadata from independent
-Sales and Service APIs. Source labels, concurrent requests and partial outcomes
-are implemented. Phase 06 UI is missing: this is an API demo. Local demo omits
-authentication; use synthetic data only. No production readiness claim is made.
+React document viewer and async FastAPI backend for synthetic vehicle document
+metadata from independent Sales and Service APIs. The local demo omits
+authentication. Use synthetic data only.
 
 ## Run from a fresh checkout
 
@@ -21,6 +20,20 @@ Invoke-RestMethod http://127.0.0.1:8000/health/ready
 Invoke-RestMethod http://127.0.0.1:8000/api/v1/vehicles/1HGCM82633A004352/documents
 Invoke-RestMethod http://127.0.0.1:8000/api/v1/vehicles/1HGCM82633A004353/documents
 ```
+
+To open the UI, install Node.js 24 and run these commands in another terminal:
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open [the document viewer](http://127.0.0.1:5173/) and select **Try demo VIN**
+for four documents, or search for `1HGCM82633A004353` for a successful empty
+result. Vite proxies the same-origin `/api` requests to the backend on
+`127.0.0.1:8000`. The backend can run in Compose or via the host commands below.
+See the [Phase 06 report](docs/en/PHASE_06_REPORT.md) for verification.
 
 [OpenAPI](http://127.0.0.1:8000/docs) supports interactive requests. The first VIN
 returns COMPLETE/200 with four documents (two per source); the second returns
