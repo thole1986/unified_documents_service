@@ -1,12 +1,14 @@
 # ADR-006: Partial results
 
-Status: Proposed
+Status: Implemented in the local MVP. Formal ADR approval remains unrecorded.
 
 ## Context
 Keyloop Scenario D requires a maintainable, locally runnable unified document search over two independent mocked systems.
 
 ## Decision
-200 PARTIAL if one provider succeeds, 503 if neither; empty is successful.
+With the two registered sources, return 200 COMPLETE if both succeed,
+200 PARTIAL if exactly one succeeds, and 503 UNAVAILABLE if neither succeeds.
+An empty success counts as available. A failed source has a null document count.
 
 ## Alternatives
 Fail entire request or cached fallback.
@@ -15,11 +17,15 @@ Fail entire request or cached fallback.
 UI must show incompleteness; test all combinations.
 
 ## Review
-Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
+The evidence below records implementation and validation. Formal review is tracked separately.
 
 ## Phase 09 implementation evidence (2026-11-29)
 
-Backend outcome matrix is implemented and tested in tests/test_search.py. UI warning remains unimplemented.
+The same search envelope carries all three outcomes.
+The aggregator catches typed provider failures and lets unexpected errors
+propagate to the sanitized HTTP 500 handler.
+Phase 09 browser smoke confirmed a warning for partial results with and without
+documents and a separate unavailable state. [Outcome tests](../../../tests/test_search.py) · [Browser evidence](../PHASE_09_REPORT.md)
 
 ## Phase 06 implementation evidence (2026-11-29)
 

@@ -1,12 +1,12 @@
 # ADR-005: Independent circuit breakers
 
-Status: Proposed
+Status: Implemented in the local MVP. Formal ADR approval remains unrecorded.
 
 ## Context
 Keyloop Scenario D requires a maintainable, locally runnable unified document search over two independent mocked systems.
 
 ## Decision
-Per-provider process-local breaker, five counted failures, 30s cooldown, one half-open probe. Verify aiobreaker or use tested alternative.
+Per-provider process-local breaker, five counted failures, 30s cooldown, one half-open probe. Use a loop-local state machine with generation tickets.
 
 ## Alternatives
 Shared Redis state or no breaker.
@@ -15,7 +15,7 @@ Shared Redis state or no breaker.
 Replica states differ; test deadline accounting, exclusions, stale completions and concurrent probes.
 
 ## Review
-Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
+The evidence below records implementation and validation. Formal review is tracked separately.
 
 ## Phase 5 evaluation
 
@@ -32,8 +32,8 @@ event loop cannot interleave these transitions. Generation tickets discard
 stale completions, cancellation releases the probe without declaring
 recovery, and provider deadline expiry is converted inside the breaker
 boundary. This assumes one owning event loop per provider instance.
-Phase 5 tests exercise these cases. Design status remains pending review.
+Phase 5 tests exercise these cases.
 
-## Phase 09 implementation evidence (2026-11-29)
+## MVP implementation and evidence
 
-Custom loop-local generation-ticket breaker is implemented; aiobreaker is not a dependency. tests/test_resilience.py covers single probe, stale completion and cancellation.
+The MVP opens a provider circuit after five counted logical failures and uses a 30-second cooldown. A single probe is reserved on admission after cooldown. Success closes the breaker, failure restarts cooldown, and an excluded outcome releases the reservation for another call. A generation change rejects queued or retrying old tickets at the next check and keeps old completions from mutating newer state. Already-running attempts are allowed to finish. [Implementation](../../../app/infrastructure/resilience.py) ? [Concurrency and cancellation tests](../../../tests/test_resilience.py) ? [Network demo](../PHASE_09_REPORT.md)

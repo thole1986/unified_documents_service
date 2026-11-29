@@ -1,6 +1,6 @@
 ﻿# Implementation plan — Unified Document Viewer
 
-Status: Phase 06 UI implemented locally and pending browser demo and review. Backend Phases 2-5 and 7-9 are implemented locally. Full Phase 08/09 gates remain incomplete. Source-snapshot container startup and backend demo verified. Read SYSTEM_DESIGN.md, AGENTS.md and ADRs first. Work in small reviewable changes. Core challenge requirements take precedence over optional polish.
+Status: Phase 09 local submission verified after Phase 06. Hosted CI and external telemetry checks remain unverified. Read SYSTEM_DESIGN.md, AGENTS.md and the ADRs first.
 
 ## Phase 1 — Design approval
 - [ ] Review requirements, diagrams, contracts, failure matrix and ADRs.
@@ -41,7 +41,7 @@ Gate: retry counts, no retry for permanent errors, timeout budget, OPEN zero cal
 - [x] Handle loading, validation, empty, partial, unavailable and unexpected errors; prevent stale response overwriting newer search.
 - [x] Use accessible labels and keyboard navigation; same-origin proxy or restricted CORS.
 Gate: browser demo satisfies all three core requirements; partial warning visible even when zero documents returned.
-Browser demo remains pending. See [Phase 06 report](docs/en/PHASE_06_REPORT.md) for component tests and live HTTP proxy verification.
+Browser demo verified in Phase 09. See [Phase 06 report](docs/en/PHASE_06_REPORT.md) for component tests and live HTTP proxy verification.
 
 ## Phase 7 — Observability
 - [x] Add structured events and redaction tests; trace context propagation to both mocks.
@@ -50,23 +50,22 @@ Browser demo remains pending. See [Phase 06 report](docs/en/PHASE_06_REPORT.md) 
 Gate: logs correlate, metrics show retries and partial outcomes, traces demonstrate overlapping calls; no sensitive payloads or VIN in telemetry.
 
 ## Phase 8 — Quality and measurement
-- [ ] Run unit, integration, contract, resilience and browser smoke tests.
+- [x] Run unit, integration, contract, resilience and browser smoke tests.
 - [x] Use fake clocks or injected waits for policy tests; use barriers for concurrency; use real containers for network smoke tests.
 - [x] Run documented light-load benchmark and report measured latency/throughput/error ratio; test one provider unavailable and recovery.
 - [x] Review dependency pins, secret scanning, input boundaries, resource cleanup and known limitations.
 Gate: CI green, no known critical defects, measured results documented without fabricated numbers.
-Backend suites pass locally and in Docker. Browser smoke and hosted CI remain
+Backend suites pass locally and in Docker. Browser smoke passed in Phase 09. Hosted CI remains
 unverified. Deadline/queue integration tests retain short
 real async timeouts. See docs/en/PHASE_08_REPORT.md for evidence and limitations.
 
 ## Phase 9 — Submission
-- [ ] Verify clean checkout with docker compose up --build.
+- [x] Verify a clean checkout of the submission runtime with docker compose up --build.
 - [x] Document demo VINs, API examples, commands, assumptions and troubleshooting.
 - [x] Update design and ADRs to reflect actual implementation; update GENAI_USAGE.md with actual evidence and recorded human requests (individual ADR approvals remain unrecorded).
-- [x] Demo backend normal search, empty result, transient retry, partial outage, breaker open and recovery. Browser demo remains pending.
+- [x] Demo normal search, empty result, transient retry, partial outage, breaker open and recovery. Verify browser states and the unavailable outcome.
 Gate: reviewer can run project without private services; every core requirement has evidence.
-Backend source-only snapshot build and demos passed. Final committed clean-checkout
-and UI evidence remain outstanding; Phase 09 is not fully accepted. See docs/en/PHASE_09_REPORT.md.
+Local submission gate verified. See [the Phase 09 report](docs/en/PHASE_09_REPORT.md) for the clean checkout, browser smoke and backend evidence.
 
 ## Suggested commands (implement in Phase 2)
 ```powershell
@@ -86,10 +85,10 @@ The backend checks run from the project root. See README.md for verified local c
 | 3 | Implemented locally, pending review | 19 tests passed overall; both mock processes served HTTP; lint, format, types and Compose config passed. |
 | 4 | Implemented locally, pending review | 34 tests passed overall, including a synchronization barrier and outcome matrix. Local HTTP smoke returned COMPLETE with 4 documents. Ruff, mypy and Compose config passed. |
 | 5 | Implemented locally, pending review | 44 tests passed overall; lint, format and mypy passed. Local flaky Sales recovered and search returned 4 documents. |
-| 6 | Implemented locally, browser demo and review pending | 21 frontend tests pass. Build, types, lint and formatting pass. Live HTTP proxy smoke passes for populated and empty VINs. |
+| 6 | Implemented and browser smoke verified | 21 frontend tests pass. Real-browser result states verified in Phase 09. |
 | 7 | Implemented locally, pending stack verification | Telemetry redaction/correlation test, lint, format, mypy and merged Compose config passed. |
-| 8 | Backend checks and measurement implemented; pending review, full gate incomplete | 53 tests pass locally and in Docker; Ruff, mypy and dependency compatibility pass. Normal/outage/recovery benchmark recorded in docs/en/PHASE_08_REPORT.md. UI absent; hosted CI unverified. |
-| 9 | Backend submission implemented; pending review, full gate incomplete | 57 tests, Ruff, mypy and compatibility passed; source-snapshot Compose build, normal/empty/retry/partial/open/recovery demos passed. UI and final committed clean checkout pending. |
+| 8 | Local checks and measurement complete | Backend tests and benchmark documented in docs/en/PHASE_08_REPORT.md. Phase 09 verified browser smoke. Hosted CI remains unverified. |
+| 9 | Local submission verified, pending review | Clean checkout started all four services. API and browser demos passed. 57 backend and 21 frontend tests passed. |
 
 ## Foundation refactor (2026-11-29)
 

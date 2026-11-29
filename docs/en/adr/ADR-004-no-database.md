@@ -1,6 +1,6 @@
 # ADR-004: No database
 
-Status: Proposed
+Status: Implemented in the local MVP. Formal ADR approval remains unrecorded.
 
 ## Context
 Keyloop Scenario D requires a maintainable, locally runnable unified document search over two independent mocked systems.
@@ -15,8 +15,8 @@ Postgres/Redis/Kafka; useful only with additional requirements.
 No historical search or stale fallback.
 
 ## Review
-Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
+The evidence below records implementation and validation. Formal review is tracked separately.
 
-## Phase 09 implementation evidence (2026-11-29)
+## MVP implementation and evidence
 
-Runtime implementation contains no database, cache or broker dependency.
+The runtime queries both sources for each valid search. Responses carry `Cache-Control: no-store`. The two mock APIs own their synthetic fixtures. Breaker state and metrics are in memory, and the optional telemetry stack sits outside the search data path. [API route](../../../app/api/documents.py) ? [Compose services](../../../compose.yaml)

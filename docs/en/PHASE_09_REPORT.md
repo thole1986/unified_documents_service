@@ -1,111 +1,58 @@
-# Phase 09 — Submission evidence
+﻿# Phase 09 submission verification
 
-Verified on 2026-11-29 (Asia/Saigon). Backend submission work is implemented,
-pending review. The full phase gate is incomplete because Phase 06 UI is absent.
-No browser demo, final committed clean-checkout verification, hosted CI success,
-external telemetry ingestion or individual ADR approval is claimed.
+Verified locally on 2026-11-29 (Asia/Saigon) after the developer completed
+Phase 06 in `1c0401b`. The local submission gate covers startup from a clean
+checkout, browser search and observable resilience with synthetic mocks.
+The changes are ready for developer review.
 
-## Changes and decisions
+## What changed
 
-- Default compose.yaml now includes both independent synthetic mocks; backend
-  alone previously referenced nonexistent container DNS peers. Only backend is
-  exposed on loopback. No runtime dependencies or infrastructure were added.
-- README now gives fresh-checkout startup, VINs, API outcomes, dev/test fault
-  demo, checks, cleanup, assumptions and troubleshooting.
-- scripts/submission_demo.py asserts HTTP status, outcome, provider identity,
-  successful provider count, source-labelled documents and empty synthetic data.
-  Its outage mode asserts Sales CIRCUIT_OPEN after six searches.
-- tests/test_submission_demo.py covers empty outcome combinations and rejection
-  of HTTP 500 with a success body, missing provider and wrong document count.
-- SYSTEM_DESIGN.md and all ADRs now distinguish actual backend behavior from
-  planned UI and record implementation evidence without fabricating approval.
-  PLAN.md and GENAI_USAGE.md record the remaining submission gates.
+Default Compose now builds and starts the React UI, FastAPI backend and two
+independent mocks. The frontend image builds with locked npm dependencies on
+Node 24.21.0. Nginx serves the static files and sends same-origin API requests
+to the fixed backend service. The frontend and backend bind to loopback on
+5173 and 8000. Mock ports stay internal. Nginx suppresses proxy path logs
+because search URLs contain a VIN. The local demo uses synthetic metadata and
+omits authentication. Fresh builds use public registries.
 
-The user requested Phase 09. These are AI-assisted implementation decisions
-awaiting review; that request is not recorded as individual ADR acceptance.
+Prettier now preserves existing line endings, so format checks work on Windows
+and Linux checkouts. The API behavior and frontend search logic are unchanged.
+The README and design records describe the runnable submission. Individual ADR
+approvals remain unrecorded.
 
-## Actual commands and results
+## Evidence
 
-Initial git status was clean. To avoid the known Windows cache traversal issue,
-the verification used a new source snapshot from tracked HEAD, overlaid only
-with the candidate compose.yaml. Runtime Python source was unchanged by Phase 09.
-This is evidence of reproducible source-only startup, not a checkout of a final
-commit containing every Phase 09 change. No commit was requested or created.
+| Check | Result |
+| --- | --- |
+| `python -m pytest -q` | 57 passed with the existing Starlette TestClient deprecation warning |
+| `python -m ruff check .`, `python -m ruff format --check .`, `python -m mypy app mock-services observability tests scripts` | Passed, with 31 Python files checked by mypy |
+| `uv --cache-dir .uv-cache pip check` | 41 installed packages compatible |
+| `npm run lint`, `npm run format:check`, `npm test`, `npm run build` | Passed, including 21 frontend tests and the TypeScript/Vite build |
+| `docker compose up -d --build` | Built and started four containers on Docker Linux Engine 29.9.3. Frontend ran `npm ci` and built in Linux. Backend build used cached dependency layers |
+| `python -m scripts.submission_demo` | COMPLETE with four source-labelled documents, COMPLETE empty and 422 invalid VIN |
+| Sales flaky, then the same helper and `GET /metrics` | COMPLETE and exactly one recorded Sales retry |
+| Sales unavailable, then the helper with `--expected PARTIAL --sales-open` | PARTIAL with Service documents, then Sales CIRCUIT_OPEN |
+| Both mocks unavailable, then the helper with `--expected UNAVAILABLE` | HTTP 503 and explicit UNAVAILABLE envelope |
+| Restore both mocks, wait 31 seconds, rerun API and browser checks | COMPLETE recovered with backend breaker state kept across the outage |
+| Headless Edge on the built Compose UI | Valid VIN showed four rows and both source labels. Empty VIN showed a successful empty result. Invalid input showed an accessible validation error. Slow Sales showed loading and the newer empty-VIN result stayed visible. Sales outage showed partial results and the warning with zero documents. Both mocks down showed the unavailable message |
 
-```powershell
-git archive --format=zip --output=.submission.zip HEAD
-Expand-Archive -LiteralPath .submission.zip -DestinationPath .submission-checkout
-Copy-Item -LiteralPath compose.yaml -Destination .submission-checkout/compose.yaml -Force
-docker compose -p uds-submission-review --project-directory .submission-checkout up -d --build
-.venv\Scripts\python.exe -m scripts.submission_demo
-```
+The stronger stale response proof is the frontend test that completes the old
+request late even when the transport ignores abort. Backend tests separately
+prove provider overlap with an Event barrier, invalid VIN with zero upstream
+calls, breaker admission and single-probe behavior, stale breaker completions,
+isolation and permit cleanup. Existing telemetry tests cover request and trace
+correlation and redaction. The browser smoke used programmatic interactions
+with the real DOM and stack. A manual visual and assistive technology audit
+was outside these checks.
 
-Docker Linux Engine 29.9.3 built three images from that source snapshot and
-started backend/Sales/Service on an isolated network. Normal search returned
-COMPLETE with four source-labelled documents; empty returned COMPLETE/zero;
-invalid VIN returned 422. Helper exited 0.
-
-```powershell
-$env:SALES_MOCK_MODE = 'flaky'
-docker compose -p uds-submission-review --project-directory .submission-checkout up -d --no-deps --force-recreate sales
-.venv\Scripts\python.exe -m scripts.submission_demo
-```
-
-Helper exited 0, COMPLETE. Backend metrics showed one Sales
-PROVIDER_HTTP_ERROR attempt and documents_provider_retries_total for SALES = 1;
-both providers remained successful. Metrics were read from local `/metrics`.
-
-```powershell
-$env:SALES_MOCK_MODE = 'unavailable'
-docker compose -p uds-submission-review --project-directory .submission-checkout up -d --no-deps --force-recreate sales
-.venv\Scripts\python.exe -m scripts.submission_demo --expected PARTIAL --sales-open
-$env:SALES_MOCK_MODE = 'normal'
-docker compose -p uds-submission-review --project-directory .submission-checkout up -d --no-deps --force-recreate sales
-```
-
-Outage helper exited 0 with PARTIAL and Sales CIRCUIT_OPEN; empty remained
-PARTIAL rather than complete. After documentation work allowed cooldown to
-elapse, the normal helper exited 0 with COMPLETE again. Backend was never
-restarted across outage and recovery. Recovery latency was not measured.
-The README uses an explicit 31-second manual cooldown wait for reproduction.
-
-```powershell
-.venv\Scripts\python.exe -m scripts.submission_demo
-docker compose -p uds-submission-review --project-directory .submission-checkout down
-```
-
-Temporary containers/network were removed. Existing unrelated Redis was untouched.
-Docker required engine access outside the restricted sandbox; initial sandbox
-engine access failed, then approved engine access succeeded. Build layers reused
-cached dependency installation; this was not an offline or uncached build test.
-
-Local quality commands:
-
-- `.venv\Scripts\python.exe -m pytest -q`: 57 passed, existing Starlette TestClient deprecation warning.
-- `.venv\Scripts\python.exe -m ruff check .`: passed.
-- `.venv\Scripts\python.exe -m ruff format --check .`: 31 files already formatted.
-- `.venv\Scripts\python.exe -m mypy app mock-services observability tests scripts`: passed, 31 source files.
-- `.venv\Scripts\python.exe -m pip check`: failed because this uv-created virtualenv has no pip module.
-- `uv --cache-dir .uv-cache pip check`: passed, 41 installed packages compatible.
-- `docker compose config --quiet`: passed; sandbox Docker config-read warnings do not constitute engine verification.
-
-## Requirement evidence and limitations
-
-| Requirement | Evidence | Remaining gap |
-|---|---|---|
-| Consolidated source-labelled documents | Normal network demo; test_search.py mapping/sorting tests | UI absent |
-| Independent APIs called concurrently | Event-barrier overlap test in test_search.py | No browser walkthrough |
-| VIN validation and explicit outcomes | Backend tests; normal/empty/invalid/partial network demos | New helper does not independently prove zero upstream calls on invalid VIN; existing test does |
-| Retry, isolation and breaker recovery | Network retry metric and open/recovery demos; test_resilience.py concurrency/cancellation tests | No production capacity or HA claim |
-| Reproducible submission | Source-only snapshot build without private services | Final committed clean checkout not run |
-| Logs/metrics/traces | Existing redaction/propagation tests; local metrics read | External ingestion unverified |
-
-No UI implementation is included in this phase. The original challenge and
-AGENTS.md UI acceptance criteria therefore remain unmet. Hosted CI has not run
-in this session. ADR approval history remains unrecorded. Security assumptions
-remain synthetic metadata, local demo without auth, one worker and process-local
-breaker state; no production deployment was made.
-
-Next review: review this backend submission change, then explicitly schedule
-Phase 06 UI and browser validation. After committing the approved changes, repeat
-the README from a clean checkout and finish the Phase 08/09 gates.
+The [MVP guide](MVP_GUIDE.md) maps demo scenarios to API and UI outcomes.
+The fault sequence and URLs are in the [README](../../README.md). The first
+Compose run used tracked sources from `1c0401b` with the four Phase 09 runtime
+packaging files applied. Clean-checkout verification used an isolated local Git
+commit of that runtime candidate (`58251e4`), cloned with `git clone --no-local`.
+The checkout was clean before running Compose. The main repository history was
+untouched. Build and smoke commands used separate Compose project names.
+The clean checkout passed the API helper and the normal browser smoke. Both
+temporary Compose projects were stopped and removed. Hosted CI and ingestion
+by the optional external telemetry stack remain unverified. The benchmark
+numbers come from the earlier Phase 08 runs. [Measurement report](PHASE_08_REPORT.md)

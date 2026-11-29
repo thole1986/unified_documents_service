@@ -1,12 +1,12 @@
 # ADR-003: Ports and adapters
 
-Status: Proposed
+Status: Implemented in the local MVP. Formal ADR approval remains unrecorded.
 
 ## Context
 Keyloop Scenario D requires a maintainable, locally runnable unified document search over two independent mocked systems.
 
 ## Decision
-Use provider Protocol and separate mapping adapters.
+Use a provider protocol and a source-aware HTTP adapter with separate schema mappings.
 
 ## Alternatives
 Direct HTTP in router; fewer files but tighter coupling.
@@ -15,8 +15,8 @@ Direct HTTP in router; fewer files but tighter coupling.
 Keep abstractions small; test with fake providers.
 
 ## Review
-Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
+The evidence below records implementation and validation. Formal review is tracked separately.
 
-## Phase 09 implementation evidence (2026-11-29)
+## MVP implementation and evidence
 
-Provider Protocol and application aggregation depend on domain contracts; HTTPX adapters and bootstrap wiring are separate. Multi-provider and duplicate-registration tests exist.
+`Provider` exposes `source` and async `fetch_documents`. A single `HttpProvider` implementation maps each source's distinct schema. `ResilientProvider` wraps that same port. Bootstrap is the composition root that creates both provider instances. The search registers an ordered collection of unique sources and does not import HTTPX. [Port](../../../app/application/search.py) ? [HTTP adapter](../../../app/infrastructure/http_provider.py) ? [Provider registration tests](../../../tests/test_resilience.py)

@@ -1,6 +1,6 @@
 # ADR-009: Observability
 
-Status: Proposed
+Status: Implemented in the local MVP. Formal ADR approval remains unrecorded.
 
 ## Context
 Keyloop Scenario D requires a maintainable, locally runnable unified document search over two independent mocked systems.
@@ -15,8 +15,8 @@ Logs only; simpler but less diagnostic context.
 Redact sensitive attributes; verify cardinality and trace propagation.
 
 ## Review
-Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
+The evidence below records implementation and validation. Formal review is tracked separately.
 
-## Phase 09 implementation evidence (2026-11-29)
+## MVP implementation and evidence
 
-Structured logs, metrics and trace propagation are tested in tests/test_telemetry.py. Overrides connect to an existing external Elastic APM/Prometheus/Grafana stack. External ingestion remains unverified.
+The backend emits structured search and provider-call events, exposes `/metrics`, and uses distinct spans for a logical provider call and each HTTP attempt. `X-Request-ID` and W3C trace context link the backend and mocks without logging VINs or payloads. Metrics use bounded provider/outcome labels. External Compose overrides connect to a separately managed Elastic APM, Prometheus and Grafana stack. Its ingestion remains unverified. [Telemetry tests](../../../tests/test_telemetry.py) ? [Integration guide (Vietnamese)](../../vi/HUONG_DAN_TICH_HOP.md)

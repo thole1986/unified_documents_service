@@ -168,3 +168,21 @@ build, ESLint, Prettier, and a live proxy smoke test with two independent mocks.
 The browser control host and native pipe were unavailable. The
 [Phase 06 report](docs/en/PHASE_06_REPORT.md) records what was verified and
 which browser checks remain.
+
+## Phase 09 follow-up after Phase 06 (2026-11-29)
+
+The developer reported completing Phase 06 and requested full Phase 09 review
+and implementation. The assistant reviewed the frontend commit and selected
+a static Nginx image with a fixed same-origin API proxy for the Compose demo.
+The assistant also adjusted Prettier's line-ending setting and reconciled the
+submission docs. These implementation choices are pending developer review.
+Individual ADR approvals have not been recorded.
+
+Local evidence: 57 backend and 21 frontend tests passed, plus lint, format,
+types and dependency compatibility checks. Compose built all four services
+and the clean runtime checkout passed API and headless Edge smoke. Edge also
+exercised loading, normal and empty searches, partial results with zero
+documents and unavailability. The backend demo recorded one Sales retry,
+CIRCUIT_OPEN and recovery after cooldown with backend uptime preserved.
+The Phase 09 report records the commands and evidence. Hosted CI and external
+telemetry ingestion remain unverified.

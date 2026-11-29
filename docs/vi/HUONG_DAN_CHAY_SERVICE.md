@@ -1,8 +1,9 @@
 # Hướng dẫn chạy và kiểm thử Unified Document Viewer
 
 Hướng dẫn này dùng PowerShell trên Windows, chạy từ thư mục gốc của dự án.
-Bản demo Phase 5 có backend và hai mock API Sales, Service. Có thể thử bằng
-Swagger UI hoặc dòng lệnh. Bản demo chạy local, dùng dữ liệu giả và không có xác thực.
+Bản demo gồm giao diện tìm kiếm, backend và hai mock API Sales, Service. Có thể
+thử bằng trình duyệt, Swagger UI hoặc dòng lệnh. Bản demo chạy local, dùng dữ liệu
+giả và không có xác thực.
 
 ## 1. Chạy bằng Python
 
@@ -45,20 +46,19 @@ Mở Docker Desktop và đợi Docker Engine chạy. Nếu đã chạy backend b
 dừng nó trước để giải phóng cổng 8000.
 
 ```powershell
-docker compose -f compose.yaml -f compose.test.yaml config --quiet
-docker compose -f compose.yaml -f compose.test.yaml up --build
+docker compose up --build
 ```
 
-Các lệnh trên chạy backend cùng hai mock. Nếu chỉ chạy backend, dùng `docker compose up --build` và đặt `SALES_URL`/`SERVICE_URL` tới các upstream mà container truy cập được. Hai chế độ dùng chung cổng 8000, hãy dừng stack cũ trước khi chuyển.
+Mở [giao diện tìm kiếm](http://127.0.0.1:5173/) hoặc
+[Swagger UI](http://127.0.0.1:8000/docs). Hai mock chỉ truy cập được qua mạng nội bộ Compose.
 
-Backend vẫn ở `http://127.0.0.1:8000`. Hai mock chỉ nằm trong mạng nội bộ
-Compose, nên các lệnh gọi trực tiếp cổng 8001 và 8002 bên dưới dành cho cách
-chạy bằng Python. Dùng `docker compose -f compose.yaml -f compose.test.yaml ps` để xem trạng thái,
-`docker compose -f compose.yaml -f compose.test.yaml logs backend sales service` để xem log và
-`docker compose -f compose.yaml -f compose.test.yaml down` để dừng stack.
+```powershell
+docker compose ps
+docker compose logs backend sales service
+docker compose down
+```
 
-Cấu hình Compose đã được kiểm tra. Build và chạy container trên máy local
-còn cần xác minh với Docker Engine đang hoạt động.
+[README](../../README.md) | [Phase 09](../en/PHASE_09_REPORT.md)
 
 ## 3. Gọi API và chạy smoke test end-to-end
 
@@ -158,7 +158,7 @@ SERVICE_MOCK_MODE=normal
 ```
 
 ```powershell
-docker compose -f compose.yaml -f compose.test.yaml up -d --force-recreate sales
+docker compose up -d --no-deps --force-recreate sales
 ```
 
 Đổi tương tự với `SERVICE_MOCK_MODE` và target `service`. Nếu đang chạy

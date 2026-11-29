@@ -1,6 +1,6 @@
 # ADR-002: Scatter-gather
 
-Status: Proposed
+Status: Implemented in the local MVP. Formal ADR approval remains unrecorded.
 
 ## Context
 Keyloop Scenario D requires a maintainable, locally runnable unified document search over two independent mocked systems.
@@ -15,8 +15,8 @@ Sequential calls; simpler but additive latency.
 Test overlap with barriers and cleanup on cancellation.
 
 ## Review
-Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
+The evidence below records implementation and validation. Formal review is tracked separately.
 
-## Phase 09 implementation evidence (2026-11-29)
+## MVP implementation and evidence
 
-Implemented with asyncio.gather and cancellation cleanup in app/application/search.py. tests/test_search.py proves overlap with an Event barrier.
+`SearchDocuments` starts a task per registered provider and passes each the same absolute monotonic search deadline. Each task converts expected provider failures into outcomes. The `finally` block cancels unfinished tasks and awaits cleanup when the caller cancels or an unexpected error escapes. Gather preserves registration order even when completion order differs. [Search](../../../app/application/search.py) ? [Event barrier test](../../../tests/test_search.py) ? [Deadline tests](../../../tests/test_resilience.py)

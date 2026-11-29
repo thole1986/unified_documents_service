@@ -1,6 +1,8 @@
 # Architecture decision records
 
-All records are proposed, pending developer approval. Update status and evidence after review. Supersede rather than silently rewriting accepted decisions.
+These records describe decisions implemented in the local MVP. Formal approval
+of individual ADRs remains unrecorded. Consult the phase reports for measured
+and observed evidence. [MVP guide](../MVP_GUIDE.md) · [Submission verification](../PHASE_09_REPORT.md)
 
 - [001 — Async FastAPI](ADR-001-async-fastapi.md)
 - [002 — Scatter-gather](ADR-002-scatter-gather.md)

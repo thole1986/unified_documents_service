@@ -1,8 +1,9 @@
 # Phase 08 — Quality and measurement
 
-Measured locally on 2026-11-29 (Asia/Saigon). Backend validation is implemented;
-the full phase gate remains pending browser smoke and hosted CI. Phase 06 has
-not been implemented. No production readiness claim is made.
+Measured locally on 2026-11-29 (Asia/Saigon), before Phase 06 was integrated
+into the Compose demo. Phase 09 later verified the browser and a clean runtime
+checkout. The benchmark results below describe the original runs.
+[Phase 09 submission evidence](PHASE_09_REPORT.md)
 
 ## Changes and decisions
 
@@ -120,11 +121,9 @@ runtime networking or production fault controls were added. Local demo omits
 authentication and uses synthetic metadata. Production auth/authorization, TLS
 and multi-worker breaker coordination remain outside scope.
 
-## Unmet criteria and next review
+## Remaining validation
 
-- Browser smoke/loading/stale-search evidence requires Phase 06 UI.
-- Hosted CI has not run in this session; local checks passing is not CI green.
-- External Prometheus/Elastic ingestion remains unverified from Phase 07.
-- No full security audit, soak test or clean-checkout submission demo was run.
-
-Review this phase before proceeding. Phase 09 has not started.
+- Hosted CI and external Prometheus/Elastic ingestion remain unverified in the
+  local submission evidence.
+- The short load runs leave sustained load, capacity and production SLOs open.
+- A full security audit and transitive dependency lock/hash verification remain open.

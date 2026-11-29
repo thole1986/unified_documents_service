@@ -1,6 +1,6 @@
 # ADR-008: Independent bulkheads
 
-Status: Proposed
+Status: Implemented in the local MVP. Formal ADR approval remains unrecorded.
 
 ## Context
 Keyloop Scenario D requires a maintainable, locally runnable unified document search over two independent mocked systems.
@@ -15,8 +15,8 @@ Shared pool; less configuration but cross-provider contention.
 Tune limits with load tests; reject local overload without retry.
 
 ## Review
-Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
+The evidence below records implementation and validation. Formal review is tracked separately.
 
-## Phase 09 implementation evidence (2026-11-29)
+## MVP implementation and evidence
 
-Separate lifespan-owned clients, bounded semaphores and ten queued waiters per provider are implemented. Isolation and permit cleanup tests exist.
+Each provider has an independent HTTPX pool and bounded semaphore. Defaults allow ten active attempts and ten queued waiters, with a 100 ms queue deadline. The permit is released in `finally` before Tenacity backoff. Queue rejection and HTTPX pool timeout both surface as `OVERLOADED` without retry or a counted breaker failure. [Policy](../../../app/infrastructure/resilience.py) ? [Isolation tests](../../../tests/test_resilience.py)

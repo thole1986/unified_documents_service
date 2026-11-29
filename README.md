@@ -12,8 +12,13 @@ Install Docker Desktop with Linux containers. From the repository root:
 docker compose up --build
 ```
 
-Backend and both mocks start without `.env`, private services or an external
-telemetry stack. Only backend `127.0.0.1:8000` is published. In another terminal:
+Open [the document viewer](http://127.0.0.1:5173/) and select **Try demo VIN**
+for four documents, or search for `1HGCM82633A004353` for a successful empty
+result. Compose builds the frontend and starts it with the backend and both
+mocks. The demo needs public image and package registries for a fresh build.
+Only the viewer (5173) and backend (8000) are published, both on loopback.
+Nginx serves the built frontend and forwards same-origin `/api` calls.
+In another terminal:
 
 ```powershell
 Invoke-RestMethod http://127.0.0.1:8000/health/ready
@@ -21,7 +26,8 @@ Invoke-RestMethod http://127.0.0.1:8000/api/v1/vehicles/1HGCM82633A004352/docume
 Invoke-RestMethod http://127.0.0.1:8000/api/v1/vehicles/1HGCM82633A004353/documents
 ```
 
-To open the UI, install Node.js 24 and run these commands in another terminal:
+For frontend development, stop the Compose frontend first to free port 5173.
+With the backend running, install Node.js 24 and run:
 
 ```powershell
 cd frontend
@@ -29,11 +35,7 @@ npm ci
 npm run dev
 ```
 
-Open [the document viewer](http://127.0.0.1:5173/) and select **Try demo VIN**
-for four documents, or search for `1HGCM82633A004353` for a successful empty
-result. Vite proxies the same-origin `/api` requests to the backend on
-`127.0.0.1:8000`. The backend can run in Compose or via the host commands below.
-See the [Phase 06 report](docs/en/PHASE_06_REPORT.md) for verification.
+Vite proxies `/api` to the host backend on `127.0.0.1:8000`.
 
 [OpenAPI](http://127.0.0.1:8000/docs) supports interactive requests. The first VIN
 returns COMPLETE/200 with four documents (two per source); the second returns
@@ -68,12 +70,18 @@ docker compose up -d --no-deps --force-recreate sales
 $env:SALES_MOCK_MODE = 'unavailable'
 docker compose up -d --no-deps --force-recreate sales
 .venv\Scripts\python.exe -m scripts.submission_demo --expected PARTIAL --sales-open
+# In the UI, search both VINs to see the partial warning with and without documents.
+
+$env:SERVICE_MOCK_MODE = 'unavailable'
+docker compose up -d --no-deps --force-recreate service
+# In the UI, search the demo VIN to see that both sources are unavailable.
 
 $env:SALES_MOCK_MODE = 'normal'
-docker compose up -d --no-deps --force-recreate sales
+$env:SERVICE_MOCK_MODE = 'normal'
+docker compose up -d --no-deps --force-recreate sales service
 Start-Sleep -Seconds 31
 .venv\Scripts\python.exe -m scripts.submission_demo
-Remove-Item Env:SALES_MOCK_MODE
+Remove-Item Env:SALES_MOCK_MODE, Env:SERVICE_MOCK_MODE
 docker compose down
 ```
 
@@ -108,13 +116,14 @@ One worker owns independent in-memory policies; no replica coordination or cache
 
 - Docker pipe error: start Docker Desktop and use an account with engine access.
   Compose config validation alone does not prove engine access or startup.
-- Port 8000 occupied: adjust loopback host port and helper `--url`, or stop your
-  conflicting demo. Do not stop unrelated services.
+- Port 5173 or 8000 occupied: stop your conflicting local demo or change the
+  relevant loopback host port. Pass `--url` to the API helper for a changed
+  backend port.
 - PARTIAL after Sales restoration: allow the 30-second cooldown to elapse.
 - Old mock mode: clear shell variables/check `.env`, then recreate that mock;
   restart alone does not update container environment.
-- Windows build-context cache permissions: use a fresh checkout without cache or
-  virtualenv directories. Phase 09 used a Git archive plus candidate Compose change.
+- Windows build-context cache permissions: build from a fresh checkout without
+  local cache or virtualenv directories.
 
 [Phase 09 report](docs/en/PHASE_09_REPORT.md) |
 [Phase 08 measurements](docs/en/PHASE_08_REPORT.md) |
