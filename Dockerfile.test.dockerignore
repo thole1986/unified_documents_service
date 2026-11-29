@@ -1,0 +1,14 @@
+*
+!requirements.txt
+!requirements-dev.txt
+!pyproject.toml
+!app/
+!app/**
+!mock-services/
+!mock-services/**
+!tests/
+!tests/**
+**/__pycache__/
+!observability/
+!observability/*.py
+.pytest_cache/

@@ -94,3 +94,13 @@ that verifies parent propagation to both mocks, request ID correlation and
 absence of VIN, query data and document titles. Ruff, mypy and merged Compose
 config passed. Docker daemon access was denied in the workspace, so the live
 Prometheus scrape and Elastic ingestion are pending.
+
+## Foundation refactor evidence (2026-11-29)
+
+The developer requested independent Docker tests, lifecycle and configuration
+separation, and a provider interface extensible beyond Sales and Service.
+The assistant checked the official FastAPI lifespan documentation and retained
+asynccontextmanager. Tests cover three-provider outcomes and duplicate source
+registration. Docker Compose built the isolated test image and pytest passed
+50 tests with the existing Starlette TestClient deprecation warning. Ruff and
+mypy passed locally. The running service stack was not restarted.

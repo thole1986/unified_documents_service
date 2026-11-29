@@ -2,7 +2,8 @@ from uuid import UUID
 
 from fastapi.testclient import TestClient
 
-from app.main import Settings, create_app
+from app.core.config import Settings
+from app.main import create_app
 
 
 def test_health_follows_lifespan() -> None:

@@ -22,5 +22,5 @@ class Document(BaseModel):
     vin: str
     title: str
     document_type: DocumentType
-    source: Source
+    source: str
     created_at: datetime

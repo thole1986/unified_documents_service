@@ -5,8 +5,8 @@ from typing import Annotated, cast
 from fastapi import APIRouter, HTTPException, Path, Request, Response
 from opentelemetry.trace import SpanKind, Tracer
 
-from app.application.search import SearchDocuments, SearchResult
-from app.core.telemetry import Metrics, event, request_id
+from app.application.search import DocumentSearch, SearchResult
+from observability.telemetry import Metrics, event, request_id
 
 router = APIRouter()
 VIN = re.compile(r"[A-HJ-NPR-Z0-9]{17}", re.ASCII)
@@ -24,7 +24,7 @@ async def documents(
     normalized = vin.strip().upper()
     if not vin.isascii() or not VIN.fullmatch(normalized):
         raise HTTPException(422, "Invalid VIN", headers={"Cache-Control": "no-store"})
-    search = cast(SearchDocuments, request.app.state.search)
+    search = cast(DocumentSearch, request.app.state.search)
     tracer: Tracer = request.app.state.tracer
     metrics: Metrics = request.app.state.metrics
     token = request_id.set(request.state.request_id)

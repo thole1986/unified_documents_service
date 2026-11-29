@@ -1,11 +1,12 @@
 import asyncio
+from collections.abc import Sequence
 from enum import StrEnum
 from time import monotonic
 from typing import Literal, Protocol
 
 from pydantic import BaseModel
 
-from app.domain.documents import Document, Source
+from app.domain.documents import Document
 
 
 class ErrorCode(StrEnum):
@@ -33,13 +34,13 @@ class ProviderError(Exception):
 
 class Provider(Protocol):
     @property
-    def source(self) -> Source: ...
+    def source(self) -> str: ...
 
     async def fetch_documents(self, vin: str) -> list[Document]: ...
 
 
 class Outcome(BaseModel):
-    source: Source
+    source: str
     status: Literal[
         "SUCCESS", "EMPTY", "TIMEOUT", "FAILED", "OVERLOADED", "CIRCUIT_OPEN"
     ]
@@ -93,11 +94,18 @@ async def query(
     )
 
 
+class DocumentSearch(Protocol):
+    async def search(self, vin: str, request_id: str) -> SearchResult: ...
+
+
 class SearchDocuments:
-    def __init__(
-        self, sales: Provider, service: Provider, timeout: float = 3.0
-    ) -> None:
-        self.providers = (sales, service)
+    def __init__(self, providers: Sequence[Provider], timeout: float = 3.0) -> None:
+        self.providers = tuple(providers)
+        sources = [provider.source for provider in self.providers]
+        if not sources or len({source.casefold() for source in sources}) != len(
+            sources
+        ):
+            raise ValueError("Register at least one provider with a unique source")
         self.timeout = timeout
 
     async def search(self, vin: str, request_id: str) -> SearchResult:
@@ -121,7 +129,13 @@ class SearchDocuments:
         successes = sum(outcome.error_code is None for outcome in outcomes)
         return SearchResult(
             vin=vin,
-            status=("UNAVAILABLE", "PARTIAL", "COMPLETE")[successes],
+            status=(
+                "COMPLETE"
+                if successes == len(outcomes)
+                else "PARTIAL"
+                if successes
+                else "UNAVAILABLE"
+            ),
             total=len(documents),
             documents=documents,
             providers=outcomes,

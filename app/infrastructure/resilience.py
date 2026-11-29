@@ -2,6 +2,7 @@ import asyncio
 from dataclasses import dataclass
 from time import monotonic
 from typing import Literal
+
 from opentelemetry.trace import SpanKind, Tracer
 from tenacity import (
     AsyncRetrying,
@@ -9,41 +10,11 @@ from tenacity import (
     retry_if_exception,
     wait_random_exponential,
 )
+
 from app.application.search import ErrorCode, Provider, ProviderError
-from app.core.telemetry import Metrics, event
-from app.domain.documents import Document, Source
-
-
-@dataclass(frozen=True)
-class ResilienceSettings:
-    overall_timeout: float = 3.0
-    provider_timeout: float = 2.5
-    attempt_timeout: float = 1.0
-    attempts: int = 3
-    backoff_multiplier: float = 0.1
-    backoff_cap: float = 0.5
-    failure_threshold: int = 5
-    cooldown: float = 30.0
-    concurrency: int = 10
-    max_waiters: int = 10
-    queue_timeout: float = 0.1
-
-    def __post_init__(self) -> None:
-        if not 1 <= self.attempts <= 3:
-            raise ValueError("attempts must be between 1 and 3")
-        if min(self.failure_threshold, self.concurrency) < 1 or self.max_waiters < 0:
-            raise ValueError("invalid breaker or bulkhead capacity")
-        positive = (
-            self.overall_timeout,
-            self.provider_timeout,
-            self.attempt_timeout,
-            self.cooldown,
-            self.queue_timeout,
-        )
-        if any(not 0 < value < float("inf") for value in positive):
-            raise ValueError("timeouts must be finite and positive")
-        if not 0 <= self.backoff_multiplier <= self.backoff_cap < float("inf"):
-            raise ValueError("invalid retry backoff")
+from app.core.resilience_config import ResilienceSettings as ResilienceSettings
+from app.domain.documents import Document
+from observability.telemetry import Metrics, event
 
 
 @dataclass(frozen=True)
@@ -112,7 +83,7 @@ class ResilientProvider:
         self._record_breaker()
 
     @property
-    def source(self) -> Source:
+    def source(self) -> str:
         return self.provider.source
 
     def _record_breaker(self) -> None:
@@ -120,7 +91,7 @@ class ResilientProvider:
             state = 0
             if self.breaker.open_until is not None:
                 state = 2 if self.breaker.probing else 1
-            self.metrics.breaker.labels(self.source.value).set(state)
+            self.metrics.breaker.labels(self.source).set(state)
 
     async def _acquire(self) -> None:
         if self.slots.locked() and self.waiters >= self.settings.max_waiters:
@@ -167,13 +138,13 @@ class ResilientProvider:
         with self.tracer.start_as_current_span(
             "provider.attempt",
             kind=SpanKind.CLIENT,
-            attributes={"provider": self.source.value},
+            attributes={"provider": self.source},
             record_exception=False,
             set_status_on_exception=False,
         ) as span:
             outcome = "ERROR"
             if self.metrics:
-                self.metrics.inflight.labels(self.source.value).inc()
+                self.metrics.inflight.labels(self.source).inc()
             try:
                 documents = await self.provider.fetch_documents(vin)
                 outcome = "SUCCESS"
@@ -187,13 +158,13 @@ class ResilientProvider:
             finally:
                 span.set_attribute("provider.outcome", outcome)
                 if self.metrics:
-                    self.metrics.inflight.labels(self.source.value).dec()
-                    self.metrics.attempts.labels(self.source.value, outcome).inc()
+                    self.metrics.inflight.labels(self.source).dec()
+                    self.metrics.attempts.labels(self.source, outcome).inc()
 
     async def fetch_documents(self, vin: str) -> list[Document]:
         if self.tracer is None:
             return await self._fetch(vin)
-        source = self.source.value
+        source = self.source
         start = monotonic()
         with self.tracer.start_as_current_span(
             "provider.call",
@@ -242,7 +213,7 @@ class ResilientProvider:
 
         def before_sleep(_state: RetryCallState) -> None:
             if self.metrics:
-                self.metrics.retries.labels(self.source.value).inc()
+                self.metrics.retries.labels(self.source).inc()
 
         retry = AsyncRetrying(
             before_sleep=before_sleep,

@@ -1,0 +1,21 @@
+name: unified-documents-tests
+
+services:
+  tests:
+    profiles: [pytest]
+    network_mode: none
+    build:
+      context: .
+      dockerfile: Dockerfile.test
+  sales:
+    build: .
+    environment:
+      MOCK_ENV: ${MOCK_ENV:-dev}
+      MOCK_MODE: ${SALES_MOCK_MODE:-normal}
+    command: ["python", "-m", "uvicorn", "sales:create_app", "--factory", "--app-dir", "mock-services", "--host", "0.0.0.0", "--no-access-log"]
+  service:
+    build: .
+    environment:
+      MOCK_ENV: ${MOCK_ENV:-dev}
+      MOCK_MODE: ${SERVICE_MOCK_MODE:-normal}
+    command: ["python", "-m", "uvicorn", "service:create_app", "--factory", "--app-dir", "mock-services", "--host", "0.0.0.0", "--no-access-log"]

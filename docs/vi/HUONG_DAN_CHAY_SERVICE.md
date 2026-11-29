@@ -45,15 +45,17 @@ Mở Docker Desktop và đợi Docker Engine chạy. Nếu đã chạy backend b
 dừng nó trước để giải phóng cổng 8000.
 
 ```powershell
-docker compose config --quiet
-docker compose up --build
+docker compose -f compose.yaml -f compose.test.yaml config --quiet
+docker compose -f compose.yaml -f compose.test.yaml up --build
 ```
+
+Các lệnh trên chạy backend cùng hai mock. Nếu chỉ chạy backend, dùng `docker compose up --build` và đặt `SALES_URL`/`SERVICE_URL` tới các upstream mà container truy cập được. Hai chế độ dùng chung cổng 8000, hãy dừng stack cũ trước khi chuyển.
 
 Backend vẫn ở `http://127.0.0.1:8000`. Hai mock chỉ nằm trong mạng nội bộ
 Compose, nên các lệnh gọi trực tiếp cổng 8001 và 8002 bên dưới dành cho cách
-chạy bằng Python. Dùng `docker compose ps` để xem trạng thái,
-`docker compose logs backend sales service` để xem log và
-`docker compose down` để dừng stack.
+chạy bằng Python. Dùng `docker compose -f compose.yaml -f compose.test.yaml ps` để xem trạng thái,
+`docker compose -f compose.yaml -f compose.test.yaml logs backend sales service` để xem log và
+`docker compose -f compose.yaml -f compose.test.yaml down` để dừng stack.
 
 Cấu hình Compose đã được kiểm tra. Build và chạy container trên máy local
 còn cần xác minh với Docker Engine đang hoạt động.
@@ -134,7 +136,44 @@ curl.exe -i "$vehicles/$demo/documents"
 đang bật như lệnh ở mục 1. Gọi endpoint tổng hợp ngay sau khi khởi động Sales.
 Nếu gọi thẳng endpoint Sales trước, lần lỗi đầu tiên đã được dùng.
 
-Để kiểm tra breaker mở và phục hồi:
+### Các mock mode và cách đổi trong Docker
+
+| Mode | Mock trả về | Backend xử lý |
+|---|---|---|
+| `normal` | 200, VIN demo có 2 tài liệu mỗi nguồn, VIN lạ trả danh sách rỗng | Nguồn `SUCCESS` hoặc `EMPTY`. |
+| `empty` | 200, mọi VIN đều trả danh sách rỗng | Nguồn `EMPTY`, vẫn tính là thành công. |
+| `slow` | Chờ 1,5 giây rồi phản hồi như `normal` | Với cấu hình mặc định, backend hết thời gian đọc và có thể retry trước khi trả `TIMEOUT`. |
+| `unavailable` | Luôn trả 503 | Retry trong deadline. Lỗi kéo dài có thể mở breaker. |
+| `flaky` | Request đầu tiên sau khi khởi động trả 503, các request sau chạy bình thường | Dùng để demo retry phục hồi. |
+| `rate_limited` | 429, có `Retry-After: 1` | Nguồn thất bại, backend không retry 429. |
+| `invalid_schema` | 200 với JSON sai contract | Nguồn thất bại với `PROVIDER_INVALID_PAYLOAD`, không retry. |
+
+Với Docker Compose, sửa `.env` tại thư mục gốc. Ví dụ để thử Sales lỗi
+trong khi Service vẫn bình thường:
+
+```dotenv
+MOCK_ENV=dev
+SALES_MOCK_MODE=unavailable
+SERVICE_MOCK_MODE=normal
+```
+
+```powershell
+docker compose -f compose.yaml -f compose.test.yaml up -d --force-recreate sales
+```
+
+Đổi tương tự với `SERVICE_MOCK_MODE` và target `service`. Nếu đang chạy
+observability, giữ nguyên danh sách file `-f` của stack khi tạo lại mock.
+Các mode khác `normal` chỉ chạy với `MOCK_ENV=dev` hoặc `test`. Tên đúng là
+`flaky`; ghi nhầm `flasky` khiến mock không khởi động. Để reset kịch bản
+`flaky`, tạo lại mock và gọi qua backend trước khi gọi trực tiếp mock.
+
+Khi xem mảng `providers`, các trạng thái phía backend gồm `SUCCESS`,
+`EMPTY`, `TIMEOUT`, `FAILED`, `OVERLOADED` và `CIRCUIT_OPEN`. Đây là
+kết quả xử lý của từng nguồn, còn trạng thái tổng hợp là `COMPLETE` /
+`PARTIAL` / `UNAVAILABLE`. Xem trạng thái breaker và số retry trong
+[Danh sách query Grafana](GRAFANA_PROMQL.md).
+
+### Kiểm tra breaker mở và phục hồi
 
 1. Khởi động lại backend, đưa Sales về `unavailable` và giữ Service ở `normal`.
 2. Gửi 6 lượt tìm kiếm liên tiếp. Năm lượt đầu làm Sales thất bại và lượt thứ
@@ -172,3 +211,27 @@ backend trả `PARTIAL` khi cả hai mock lẽ ra đang ở chế độ normal, 
 `providers` rồi kiểm tra cổng và biến `SALES_URL`/`SERVICE_URL`. Nếu mock báo
 lỗi khi khởi động ở chế độ mô phỏng, kiểm tra `MOCK_ENV` đã được đặt là
 `dev` hoặc `test` trong đúng terminal.
+
+## 6. Chạy pytest trong Docker riêng
+
+```powershell
+docker compose -f compose.test.yaml run --build --rm tests
+```
+
+Stack test dùng `Dockerfile.test` và chỉ chạy pytest. Bộ test dùng ASGI và
+transport giả lập, nên container test chạy không cần mạng và không cần
+backend, Sales, Service hoặc stack observability đang hoạt động. Muốn
+kiểm tra qua HTTP giữa các process thật, dùng mục 3 và 4.
+
+## 7. Thêm nguồn tài liệu
+
+- Viết adapter triển khai `Provider` trong `app/application/search.py`.
+  Chọn một mã nguồn cố định, duy nhất như `WARRANTY`. Ánh xạ dữ liệu về
+  `Document`, đặt ID có tiền tố nguồn, và chuyển lỗi upstream dự kiến
+  thành `ProviderError`.
+- Thêm URL cố định vào settings và đăng ký factory trong `app/bootstrap.py`.
+  Bootstrap cấp HTTP client và resilience policy riêng cho từng nguồn.
+- Router dùng interface `DocumentSearch`. Bộ tổng hợp nhận danh sách provider
+  và giữ thứ tự đăng ký trong `providers`. Nếu tất cả thành công thì
+  `COMPLETE`, nếu một phần thành công thì `PARTIAL`, nếu tất cả lỗi thì
+  `UNAVAILABLE`. Nguồn trả danh sách rỗng vẫn được tính là thành công.

@@ -12,11 +12,13 @@ Chạy các lệnh sau từ thư mục dự án Unified Documents. Giữ stack o
 
 ```powershell
 docker network inspect resources_es-net
-docker compose -f compose.yaml -f compose.observability.yaml config --quiet
-docker compose -f compose.yaml -f compose.observability.yaml up -d --build
+docker compose -f compose.yaml -f compose.test.yaml -f compose.observability.yaml -f compose.mock-observability.yaml config --quiet
+docker compose -f compose.yaml -f compose.test.yaml -f compose.observability.yaml -f compose.mock-observability.yaml up -d --build
 ```
 
-Override kết nối cả ba service với `resources_es-net`. Prometheus nhìn thấy
+Để chạy observability chỉ cho backend, dùng `compose.yaml` với `compose.observability.yaml`. Bộ bốn file ở trên dùng khi demo cả hai mock.
+
+Các override kết nối cả ba service với `resources_es-net`. Prometheus nhìn thấy
 backend qua alias `unified-documents-backend`; OTLP gửi tới
 `http://apm-server:8200/v1/traces`. Nếu APM Server bật xác thực intake,
 đặt `OTEL_EXPORTER_OTLP_TRACES_HEADERS` trong môi trường local trước khi chạy
@@ -70,7 +72,7 @@ Gửi vài request và đợi ít nhất hai lần scrape trước khi đọc tr
 
 ```powershell
 curl.exe -i http://127.0.0.1:8000/api/v1/vehicles/1HGCM82633A004352/documents
-docker compose -f compose.yaml -f compose.observability.yaml logs --since 5m backend sales service
+docker compose -f compose.yaml -f compose.test.yaml -f compose.observability.yaml -f compose.mock-observability.yaml logs --since 5m backend sales service
 ```
 
 Dùng header `X-Request-ID` để tìm dòng JSON của backend và hai mock.
@@ -89,3 +91,5 @@ Kibana chưa hiển thị. Nếu có lỗi kết nối từ container, kiểm tr
 Cấu hình này dành cho demo local. Vì Elasticsearch trong stack mẫu tắt bảo
 mật, chỉ publish các cổng cần truy cập từ host và bind về `127.0.0.1`.
 Không bật access log cho các route chứa VIN khi kiểm tra redaction.
+
+Danh sách query đầy đủ: [PromQL cho Grafana](GRAFANA_PROMQL.md).

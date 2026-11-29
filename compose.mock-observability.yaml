@@ -1,0 +1,10 @@
+x-traces: &traces
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: ${OTEL_EXPORTER_OTLP_TRACES_ENDPOINT:-http://apm-server:8200/v1/traces}
+  OTEL_EXPORTER_OTLP_TRACES_HEADERS: ${OTEL_EXPORTER_OTLP_TRACES_HEADERS:-}
+services:
+  sales:
+    environment: *traces
+    networks: [default, observability]
+  service:
+    environment: *traces
+    networks: [default, observability]

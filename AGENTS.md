@@ -1,7 +1,7 @@
 # Agent instructions
 
 ## Mission
-Implement Keyloop Scenario D according to SYSTEM_DESIGN.md, PLAN.md and docs/adr. Do not treat proposed designs as tested facts. Start with repository inspection and Phase 1 approval; then execute one approved phase at a time. Do not rewrite unrelated code.
+Implement Keyloop Scenario D according to SYSTEM_DESIGN.md, PLAN.md and docs/en/adr. Do not treat proposed designs as tested facts. Start with repository inspection and Phase 1 approval; then execute one approved phase at a time. Do not rewrite unrelated code.
 
 ## Workflow
 1. Read governing documents and inspect git status, existing files and dependencies.

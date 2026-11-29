@@ -16,7 +16,7 @@ uv pip install -r requirements-dev.txt
 ```
 
 In another terminal, check `Invoke-RestMethod http://127.0.0.1:8000/health/ready`.
-For Docker, run `docker compose up --build`. Copy `.env.example` to `.env`
+For Docker, `docker compose up --build` starts only the backend. For the local mock demo, run `docker compose -f compose.yaml -f compose.test.yaml up --build`. Copy `.env.example` to `.env`
 if you want to override the application name in Compose.
 
 
@@ -55,4 +55,6 @@ flaky in a dev/test process, then submit the demo VIN. The first Sales
 attempt returns 503 and the backend can recover within the same search.
 
 For the optional external observability stack, see the Vietnamese
-[integration guide](observability/HUONG_DAN_TICH_HOP.md).
+[integration guide](docs/vi/HUONG_DAN_TICH_HOP.md).
+
+Documentation: [English](docs/en/README.md) | [Tiếng Việt](docs/vi/README.md)

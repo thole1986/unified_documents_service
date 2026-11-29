@@ -42,7 +42,7 @@ async def run_request(
         ) as backend,
     ):
         app.state.search = SearchDocuments(
-            HttpProvider(Source.SALES, sales), HttpProvider(Source.SERVICE, service)
+            [HttpProvider(Source.SALES, sales), HttpProvider(Source.SERVICE, service)]
         )
         return await backend.get(path)
 

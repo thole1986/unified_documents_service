@@ -6,3 +6,6 @@
 !mock-services/
 !mock-services/**
 **/__pycache__/
+!observability/
+!observability/*.py
+.pytest_cache/

@@ -6,8 +6,8 @@ from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapProp
 from pydantic import BaseModel, StringConstraints, ValidationError
 
 from app.application.search import ErrorCode, ProviderError
-from app.core.telemetry import request_id
 from app.domain.documents import Document, DocumentType, Source
+from observability.telemetry import request_id
 
 Text = Annotated[str, StringConstraints(strict=True, min_length=1)]
 MAX_BYTES = 1024 * 1024

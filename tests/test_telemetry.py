@@ -30,7 +30,7 @@ def test_trace_correlation_metrics_and_redaction(
         provider.add_span_processor(SimpleSpanProcessor(exporter))
         yield provider.get_tracer("test")
 
-    monkeypatch.setattr("app.main.tracing", tracing)
+    monkeypatch.setattr("app.bootstrap.tracing", tracing)
     mock_api = import_module("mock_api")
     monkeypatch.setattr(mock_api, "tracing", tracing)
     monkeypatch.setenv("MOCK_MODE", "normal")
@@ -58,12 +58,14 @@ def test_trace_correlation_metrics_and_redaction(
             tracer = backend.state.tracer
             settings = ResilienceSettings()
             backend.state.search = SearchDocuments(
-                ResilientProvider(
-                    HttpProvider(Source.SALES, a), settings, tracer, metrics
-                ),
-                ResilientProvider(
-                    HttpProvider(Source.SERVICE, b), settings, tracer, metrics
-                ),
+                [
+                    ResilientProvider(
+                        HttpProvider(Source.SALES, a), settings, tracer, metrics
+                    ),
+                    ResilientProvider(
+                        HttpProvider(Source.SERVICE, b), settings, tracer, metrics
+                    ),
+                ]
             )
             response = await client.get(
                 f"/api/v1/vehicles/{vin}/documents?secret=hidden-value"

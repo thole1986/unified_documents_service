@@ -84,7 +84,9 @@ The backend checks run from the project root. See README.md for verified local c
 | 7 | Implemented locally, pending stack verification | Telemetry redaction/correlation test, lint, format, mypy and merged Compose config passed. |
 | 8-9 | Not started | None |
 
+## Foundation refactor (2026-11-29)
 
-
-
-
+- Split containerized pytest into Dockerfile.test and compose.test.yaml.
+- Moved configuration, lifecycle wiring and metrics routing out of main.py.
+- Generalized document aggregation to an ordered collection of provider ports.
+- Verified 50 tests in Docker; Ruff and mypy passed locally.

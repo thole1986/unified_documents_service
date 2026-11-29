@@ -15,7 +15,7 @@ FAST = ResilienceSettings(backoff_multiplier=0, backoff_cap=0)
 @dataclass
 class Stub:
     action: Callable[[], Coroutine[None, None, list[Document]]]
-    source: Source = Source.SALES
+    source: str = Source.SALES
     calls: int = 0
 
     async def fetch_documents(self, _vin: str) -> list[Document]:
@@ -81,7 +81,9 @@ def test_deadlines_preserve_completed_branch_and_clean_up() -> None:
 
         stopped.clear()
         healthy = Stub(success, Source.SERVICE)
-        result = await SearchDocuments(stub, healthy, timeout=0.02).search("vin", "id")
+        result = await SearchDocuments([stub, healthy], timeout=0.02).search(
+            "vin", "id"
+        )
         assert result.status == "PARTIAL"
         assert [p.status for p in result.providers] == ["TIMEOUT", "EMPTY"]
         assert stopped.is_set()
@@ -241,3 +243,40 @@ def test_excluded_failure_does_not_reset_breaker() -> None:
         assert stub.calls == 3
 
     asyncio.run(run())
+
+
+@pytest.mark.parametrize(
+    ("successful", "status"),
+    [
+        (3, "COMPLETE"),
+        (2, "PARTIAL"),
+        (1, "PARTIAL"),
+        (0, "UNAVAILABLE"),
+    ],
+)
+def test_search_supports_a_third_provider(successful: int, status: str) -> None:
+    async def fail() -> list[Document]:
+        raise ProviderError(ErrorCode.HTTP)
+
+    providers = [
+        Stub(success if index < successful else fail, source)
+        for index, source in enumerate(["SALES", "SERVICE", "WARRANTY"])
+    ]
+    result = asyncio.run(SearchDocuments(providers).search("vin", "id"))
+    assert result.status == status
+    assert [outcome.source for outcome in result.providers] == [
+        "SALES",
+        "SERVICE",
+        "WARRANTY",
+    ]
+    assert [outcome.status for outcome in result.providers] == [
+        "EMPTY" if index < successful else "FAILED" for index in range(3)
+    ]
+    assert [provider.calls for provider in providers] == [1, 1, 1]
+
+
+def test_search_rejects_empty_or_duplicate_provider_registrations() -> None:
+    with pytest.raises(ValueError, match="unique source"):
+        SearchDocuments([])
+    with pytest.raises(ValueError, match="unique source"):
+        SearchDocuments([Stub(success, "SALES"), Stub(success, "sales")])

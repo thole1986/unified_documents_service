@@ -10,7 +10,7 @@ from fastapi.responses import JSONResponse
 from opentelemetry.trace import SpanKind, Tracer
 from opentelemetry.trace.propagation.tracecontext import TraceContextTextMapPropagator
 
-from app.core.telemetry import event, request_id, tracing
+from observability.telemetry import event, request_id, tracing
 
 Provider = Literal["sales", "service"]
 DEMO_VIN = "1HGCM82633A004352"
