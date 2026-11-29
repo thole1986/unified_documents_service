@@ -12,5 +12,6 @@ jobs:
       - run: python -m pytest
       - run: python -m ruff check .
       - run: python -m ruff format --check .
-      - run: python -m mypy app mock-services tests
+      - run: python -m mypy app mock-services observability tests scripts
+      - run: python -m pip check
 

@@ -8,6 +8,8 @@
 !mock-services/**
 !tests/
 !tests/**
+!scripts/
+!scripts/**
 **/__pycache__/
 !observability/
 !observability/*.py

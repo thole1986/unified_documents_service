@@ -104,3 +104,30 @@ asynccontextmanager. Tests cover three-provider outcomes and duplicate source
 registration. Docker Compose built the isolated test image and pytest passed
 50 tests with the existing Starlette TestClient deprecation warning. Ruff and
 mypy passed locally. The running service stack was not restarted.
+
+## Phase 08 implementation evidence (2026-11-29)
+
+The developer explicitly requested Phase 08 with a senior implementation role.
+The assistant added an isolated quality Compose project, bounded synthetic-data
+benchmark, lifecycle cleanup and benchmark validation tests, and expanded CI
+checks. These are AI-assisted implementation choices pending human review;
+this task does not record approval of individual proposed ADRs.
+
+Actual verification: 53 pytest tests passed locally and inside a network-disabled
+Linux container. Ruff lint/format and strict mypy passed; 41 installed packages
+were compatible. Existing Starlette TestClient deprecation warning remains.
+A limited filename-only secret-pattern scan found no matches; it is not a full
+security or dependency-vulnerability audit.
+
+Three actual 200-request, five-worker network runs against independent containers:
+normal P95 31.78ms / 185.99 req/s; Sales stopped P95 34.90ms / 107.06 req/s;
+Sales restored after cooldown P95 28.33ms / 202.38 req/s. Each had zero unexpected
+errors, with 200 COMPLETE / 200 PARTIAL / 200 COMPLETE respectively. Recovery time
+was not measured. Docker root-context traversal hit a Windows cache permission
+error; source-only staging allowed builds. The temporary quality stack was removed;
+the existing application stack was not restarted.
+
+Full commands, methodology, security review and limitations are recorded in
+[Phase 08 report](docs/en/PHASE_08_REPORT.md). Browser smoke awaits the missing
+Phase 06 UI; hosted CI and external telemetry ingestion remain unverified.
+Phase 09 was not started. No commit, push, publication or deployment was made.

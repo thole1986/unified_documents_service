@@ -58,3 +58,6 @@ For the optional external observability stack, see the Vietnamese
 [integration guide](docs/vi/HUONG_DAN_TICH_HOP.md).
 
 Documentation: [English](docs/en/README.md) | [Tiếng Việt](docs/vi/README.md)
+
+Phase 08 checks, isolated Docker benchmark commands and measured results:
+[quality report](docs/en/PHASE_08_REPORT.md).

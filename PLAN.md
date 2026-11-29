@@ -50,10 +50,13 @@ Gate: logs correlate, metrics show retries and partial outcomes, traces demonstr
 
 ## Phase 8 — Quality and measurement
 - [ ] Run unit, integration, contract, resilience and browser smoke tests.
-- [ ] Use fake clocks or injected waits for policy tests; use barriers for concurrency; use real containers for network smoke tests.
-- [ ] Run documented light-load benchmark and report measured latency/throughput/error ratio; test one provider unavailable and recovery.
-- [ ] Review dependency pins, secret scanning, input boundaries, resource cleanup and known limitations.
+- [x] Use fake clocks or injected waits for policy tests; use barriers for concurrency; use real containers for network smoke tests.
+- [x] Run documented light-load benchmark and report measured latency/throughput/error ratio; test one provider unavailable and recovery.
+- [x] Review dependency pins, secret scanning, input boundaries, resource cleanup and known limitations.
 Gate: CI green, no known critical defects, measured results documented without fabricated numbers.
+Backend suites pass locally and in Docker; browser smoke awaits unimplemented
+Phase 06. Hosted CI is unverified. Deadline/queue integration tests retain short
+real async timeouts. See docs/en/PHASE_08_REPORT.md for evidence and limitations.
 
 ## Phase 9 — Submission
 - [ ] Verify clean checkout with docker compose up --build.
@@ -82,7 +85,8 @@ The backend checks run from the project root. See README.md for verified local c
 | 5 | Implemented locally, pending review | 44 tests passed overall; lint, format and mypy passed. Local flaky Sales recovered and search returned 4 documents. |
 | 6 | Not started | User requested Phase 7 next |
 | 7 | Implemented locally, pending stack verification | Telemetry redaction/correlation test, lint, format, mypy and merged Compose config passed. |
-| 8-9 | Not started | None |
+| 8 | Backend checks and measurement implemented; pending review, full gate incomplete | 53 tests pass locally and in Docker; Ruff, mypy and dependency compatibility pass. Normal/outage/recovery benchmark recorded in docs/en/PHASE_08_REPORT.md. UI absent; hosted CI unverified. |
+| 9 | Not started | Await phase review |
 
 ## Foundation refactor (2026-11-29)
 
