@@ -131,3 +131,27 @@ Full commands, methodology, security review and limitations are recorded in
 [Phase 08 report](docs/en/PHASE_08_REPORT.md). Browser smoke awaits the missing
 Phase 06 UI; hosted CI and external telemetry ingestion remain unverified.
 Phase 09 was not started. No commit, push, publication or deployment was made.
+
+## Phase 09 submission evidence (2026-11-29)
+
+Human request (English paraphrase): Complete Phase 09. The assistant interpreted this
+as authorization to implement Phase 09 submission work, not acceptance of every
+proposed ADR or authorization to implement the missing Phase 06 UI. AI-assisted
+changes: independent mocks in default Compose, an asserted synthetic API demo,
+four regression test cases, README, design/ADR reconciliation and evidence report.
+Human review of these changes and individual ADR decisions remains pending.
+
+Actual validation: 57 tests passed; Ruff lint/format and strict mypy passed on
+31 source files; uv pip check found 41 compatible installed packages. python -m
+pip check failed because pip is absent in this uv environment; uv check succeeded.
+Source-only Git archive plus candidate Compose built and ran three isolated
+containers. Normal/empty/invalid VIN, transient retry (Sales retry counter = 1),
+partial outage, Sales CIRCUIT_OPEN and recovery to COMPLETE passed. Backend was
+not restarted across recovery. The temporary stack was removed. Full commands,
+limitations and requirement evidence are in docs/en/PHASE_09_REPORT.md.
+
+The source snapshot was not a final committed clean checkout. No browser UI,
+hosted CI, external ingestion, new benchmark or production readiness is claimed.
+Phase 09 backend handoff is prepared; its full gate remains unmet. No commit,
+push, publication or deployment was performed. The next work requires review and
+Phase 06 UI approval under the one-phase-at-a-time repository workflow.

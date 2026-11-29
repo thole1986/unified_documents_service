@@ -15,4 +15,8 @@ Sequential calls; simpler but additive latency.
 Test overlap with barriers and cleanup on cancellation.
 
 ## Review
-Developer approval and implementation evidence pending.
+Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
+
+## Phase 09 implementation evidence (2026-11-29)
+
+Implemented with asyncio.gather and cancellation cleanup in app/application/search.py. tests/test_search.py proves overlap with an Event barrier.

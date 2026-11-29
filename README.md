@@ -1,63 +1,111 @@
-# Unified Document Viewer
+﻿# Unified Document Viewer
 
-Phase 2 provides backend health endpoints. The local demo omits authentication
-and is intended for synthetic data only.
+Async FastAPI backend consolidating synthetic document metadata from independent
+Sales and Service APIs. Source labels, concurrent requests and partial outcomes
+are implemented. Phase 06 UI is missing: this is an API demo. Local demo omits
+authentication; use synthetic data only. No production readiness claim is made.
 
-From PowerShell, reuse the existing Python 3.12 virtual environment, or create
-one first with `uv venv --python 3.12`.
+## Run from a fresh checkout
+
+Install Docker Desktop with Linux containers. From the repository root:
 
 ```powershell
-uv pip install -r requirements-dev.txt
-.venv\Scripts\python.exe -m pytest
-.venv\Scripts\python.exe -m ruff check .
-.venv\Scripts\python.exe -m ruff format --check .
-.venv\Scripts\python.exe -m mypy app mock-services tests
-.venv\Scripts\python.exe -m uvicorn app.main:app --no-access-log
+docker compose up --build
 ```
 
-In another terminal, check `Invoke-RestMethod http://127.0.0.1:8000/health/ready`.
-For Docker, `docker compose up --build` starts only the backend. For the local mock demo, run `docker compose -f compose.yaml -f compose.test.yaml up --build`. Copy `.env.example` to `.env`
-if you want to override the application name in Compose.
+Backend and both mocks start without `.env`, private services or an external
+telemetry stack. Only backend `127.0.0.1:8000` is published. In another terminal:
 
+```powershell
+Invoke-RestMethod http://127.0.0.1:8000/health/ready
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/vehicles/1HGCM82633A004352/documents
+Invoke-RestMethod http://127.0.0.1:8000/api/v1/vehicles/1HGCM82633A004353/documents
+```
 
-Run the two synthetic mock APIs in separate PowerShell terminals:
+[OpenAPI](http://127.0.0.1:8000/docs) supports interactive requests. The first VIN
+returns COMPLETE/200 with four documents (two per source); the second returns
+COMPLETE/200 with zero. Invalid VIN returns 422. One successful provider,
+including empty, returns PARTIAL/200; neither returns UNAVAILABLE/503.
+PowerShell raises on 422/503; inspect error responses in OpenAPI. Documents are
+sorted newest first, then ID ascending. Scope is metadata, without storage or download.
+
+## Checks and fault demonstration
+
+Install Python 3.12 and uv for host checks:
+
+```powershell
+uv venv --python 3.12
+uv pip install -r requirements-dev.txt
+.venv\Scripts\python.exe -m pytest -q
+.venv\Scripts\python.exe -m ruff check .
+.venv\Scripts\python.exe -m ruff format --check .
+.venv\Scripts\python.exe -m mypy app mock-services observability tests scripts
+uv pip check
+.venv\Scripts\python.exe -m scripts.submission_demo
+```
+
+Against the running stack, demonstrate retry, partial outage, breaker and recovery:
+
+```powershell
+$env:SALES_MOCK_MODE = 'flaky'
+docker compose up -d --no-deps --force-recreate sales
+.venv\Scripts\python.exe -m scripts.submission_demo
+# /metrics: documents_provider_retries_total{provider="SALES"} increases by one.
+
+$env:SALES_MOCK_MODE = 'unavailable'
+docker compose up -d --no-deps --force-recreate sales
+.venv\Scripts\python.exe -m scripts.submission_demo --expected PARTIAL --sales-open
+
+$env:SALES_MOCK_MODE = 'normal'
+docker compose up -d --no-deps --force-recreate sales
+Start-Sleep -Seconds 31
+.venv\Scripts\python.exe -m scripts.submission_demo
+Remove-Item Env:SALES_MOCK_MODE
+docker compose down
+```
+
+Wait for each recreated mock to finish startup before requesting. Keep the backend
+running across outage/recovery to preserve breaker state. The helper rejects wrong
+HTTP status, outcome, source identity and synthetic counts. Six outage searches
+exceed the five-failure threshold. Retry is evidenced by metrics/tests, not merely
+successful output. Supported dev/test modes: normal, empty, slow, unavailable,
+flaky, rate_limited, invalid_schema. Mock recreation resets request count. Fault
+injection is synthetic dev/test only, with no public fault-control endpoint.
+
+Separate container tests:
+
+```powershell
+docker compose -f compose.test.yaml --profile pytest run --build --rm tests
+```
+
+For host execution, run these in three terminals using the same virtualenv:
 
 ```powershell
 .venv\Scripts\python.exe -m uvicorn sales:create_app --factory --app-dir mock-services --port 8001 --no-access-log
 .venv\Scripts\python.exe -m uvicorn service:create_app --factory --app-dir mock-services --port 8002 --no-access-log
+.venv\Scripts\python.exe -m uvicorn app.main:app --no-access-log
 ```
 
-Try `/sales/v1/vehicles/1HGCM82633A004352/documents` or the corresponding
-`/service/v1/vehicles/1HGCM82633A004352/documents` route. Use
-`1HGCM82633A004353` for the empty result.
+Host defaults use ports 8001/8002; Compose uses container DNS. See `.env.example`
+for optional settings. Shell variables override `.env` in Compose. Resilience
+settings are code-configured in `app/core/resilience_config.py`, not read from env.
+One worker owns independent in-memory policies; no replica coordination or cache.
 
-From a mock's terminal, set `$env:MOCK_ENV = "dev"` and
-`$env:MOCK_MODE = "flaky"` before starting it. Supported modes are
-`normal`, `empty`, `slow` (1.5s), `unavailable` (503), `flaky`
-(first request 503, then normal), `rate_limited` (429), and
-`invalid_schema` (200 with malformed payload). Restart the mock to
-reset its request count. Compose runs both mocks on its internal network.
+## Troubleshooting and evidence
 
-With both mocks running on ports 8001 and 8002 and the backend on port 8000:
+- Docker pipe error: start Docker Desktop and use an account with engine access.
+  Compose config validation alone does not prove engine access or startup.
+- Port 8000 occupied: adjust loopback host port and helper `--url`, or stop your
+  conflicting demo. Do not stop unrelated services.
+- PARTIAL after Sales restoration: allow the 30-second cooldown to elapse.
+- Old mock mode: clear shell variables/check `.env`, then recreate that mock;
+  restart alone does not update container environment.
+- Windows build-context cache permissions: use a fresh checkout without cache or
+  virtualenv directories. Phase 09 used a Git archive plus candidate Compose change.
 
-```powershell
-Invoke-RestMethod http://127.0.0.1:8000/api/v1/vehicles/1HGCM82633A004352/documents
-```
+[Phase 09 report](docs/en/PHASE_09_REPORT.md) |
+[Phase 08 measurements](docs/en/PHASE_08_REPORT.md) |
+[Design](SYSTEM_DESIGN.md) | [Plan](PLAN.md) | [AI evidence](GENAI_USAGE.md)
 
-The response reports COMPLETE, PARTIAL, or UNAVAILABLE (HTTP 503).
-Set SALES_URL and SERVICE_URL in the backend environment to override the
-default upstream origins when using other local ports.
-
-The backend allows up to three attempts per provider, within 2.5 seconds
-per provider and 3 seconds overall. Each provider has independent breaker
-and bulkhead state. To demo retries, start Sales with MOCK_MODE set to
-flaky in a dev/test process, then submit the demo VIN. The first Sales
-attempt returns 503 and the backend can recover within the same search.
-
-For the optional external observability stack, see the Vietnamese
-[integration guide](docs/vi/HUONG_DAN_TICH_HOP.md).
-
-Documentation: [English](docs/en/README.md) | [Tiếng Việt](docs/vi/README.md)
-
-Phase 08 checks, isolated Docker benchmark commands and measured results:
-[quality report](docs/en/PHASE_08_REPORT.md).
+Optional external telemetry: [integration guide](docs/vi/HUONG_DAN_TICH_HOP.md).
+Default Compose does not provision that separately managed stack.

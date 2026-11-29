@@ -15,7 +15,7 @@ Shared Redis state or no breaker.
 Replica states differ; test deadline accounting, exclusions, stale completions and concurrent probes.
 
 ## Review
-Developer approval and implementation evidence pending.
+Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
 
 ## Phase 5 evaluation
 
@@ -33,3 +33,7 @@ stale completions, cancellation releases the probe without declaring
 recovery, and provider deadline expiry is converted inside the breaker
 boundary. This assumes one owning event loop per provider instance.
 Phase 5 tests exercise these cases. Design status remains pending review.
+
+## Phase 09 implementation evidence (2026-11-29)
+
+Custom loop-local generation-ticket breaker is implemented; aiobreaker is not a dependency. tests/test_resilience.py covers single probe, stale completion and cancellation.

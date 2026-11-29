@@ -15,4 +15,8 @@ Logs only; simpler but less diagnostic context.
 Redact sensitive attributes; verify cardinality and trace propagation.
 
 ## Review
-Developer approval and implementation evidence pending.
+Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
+
+## Phase 09 implementation evidence (2026-11-29)
+
+Structured logs, metrics and trace propagation are tested in tests/test_telemetry.py. Overrides connect to an existing external Elastic APM/Prometheus/Grafana stack. External ingestion remains unverified.

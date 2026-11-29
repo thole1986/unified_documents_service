@@ -15,4 +15,8 @@ Synchronous Flask/requests; simpler but blocks workers during I/O.
 Requires cancellation and resource lifecycle tests.
 
 ## Review
-Developer approval and implementation evidence pending.
+Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
+
+## Phase 09 implementation evidence (2026-11-29)
+
+Implemented in app/bootstrap.py and app/main.py; lifespan cleanup is covered by tests/test_quality.py. Configuration uses dataclasses/environment reads, not pydantic-settings.

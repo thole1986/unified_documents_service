@@ -15,4 +15,8 @@ Unbounded retries or no retry.
 Retry amplification and latency; test remaining budget and cancellation.
 
 ## Review
-Developer approval and implementation evidence pending.
+Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
+
+## Phase 09 implementation evidence (2026-11-29)
+
+Tenacity with code-configured ResilienceSettings defaults is implemented. Retry/deadline/cancellation tests are in tests/test_resilience.py.

@@ -15,4 +15,8 @@ Direct HTTP in router; fewer files but tighter coupling.
 Keep abstractions small; test with fake providers.
 
 ## Review
-Developer approval and implementation evidence pending.
+Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
+
+## Phase 09 implementation evidence (2026-11-29)
+
+Provider Protocol and application aggregation depend on domain contracts; HTTPX adapters and bootstrap wiring are separate. Multi-provider and duplicate-registration tests exist.

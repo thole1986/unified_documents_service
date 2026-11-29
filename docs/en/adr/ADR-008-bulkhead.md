@@ -15,4 +15,8 @@ Shared pool; less configuration but cross-provider contention.
 Tune limits with load tests; reject local overload without retry.
 
 ## Review
-Developer approval and implementation evidence pending.
+Individual developer ADR approval remains unrecorded. Implementation evidence follows; tests do not imply approval.
+
+## Phase 09 implementation evidence (2026-11-29)
+
+Separate lifespan-owned clients, bounded semaphores and ten queued waiters per provider are implemented. Isolation and permit cleanup tests exist.

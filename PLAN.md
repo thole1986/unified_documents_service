@@ -1,6 +1,6 @@
 ﻿# Implementation plan — Unified Document Viewer
 
-Status: Phases 2 through 5 implemented locally, pending review and container verification. Read SYSTEM_DESIGN.md, AGENTS.md and ADRs first. Work in small reviewable changes. Core challenge requirements take precedence over optional polish.
+Status: Backend Phases 2-5 and 7-9 implemented locally, pending review; full Phase 08/09 gates remain incomplete because Phase 06 UI is missing. Source-snapshot container startup and backend demo verified. Read SYSTEM_DESIGN.md, AGENTS.md and ADRs first. Work in small reviewable changes. Core challenge requirements take precedence over optional polish.
 
 ## Phase 1 — Design approval
 - [ ] Review requirements, diagrams, contracts, failure matrix and ADRs.
@@ -60,20 +60,22 @@ real async timeouts. See docs/en/PHASE_08_REPORT.md for evidence and limitations
 
 ## Phase 9 — Submission
 - [ ] Verify clean checkout with docker compose up --build.
-- [ ] Document demo VINs, API examples, commands, assumptions and troubleshooting.
-- [ ] Update design and ADRs to reflect actual implementation; update GENAI_USAGE.md with actual evidence and human decisions.
-- [ ] Demo normal search, empty result, transient retry, partial outage, breaker open and recovery.
+- [x] Document demo VINs, API examples, commands, assumptions and troubleshooting.
+- [x] Update design and ADRs to reflect actual implementation; update GENAI_USAGE.md with actual evidence and recorded human requests (individual ADR approvals remain unrecorded).
+- [x] Demo backend normal search, empty result, transient retry, partial outage, breaker open and recovery. Browser demo awaits Phase 06.
 Gate: reviewer can run project without private services; every core requirement has evidence.
+Backend source-only snapshot build and demos passed. Final committed clean-checkout
+and UI evidence remain outstanding; Phase 09 is not fully accepted. See docs/en/PHASE_09_REPORT.md.
 
 ## Suggested commands (implement in Phase 2)
 ```powershell
  docker compose up --build
- docker compose --profile observability up --build
+ docker compose -f compose.yaml -f compose.observability.yaml up --build
  python -m pytest
  python -m ruff check .
  python -m ruff format --check .
 ```
-The backend checks run from the project root. See README.md for verified local commands. The observability profile is planned.
+The backend checks run from the project root. See README.md for verified local commands. The optional observability override requires a separately managed external stack.
 
 ## Progress log
 | Phase | Status | Evidence |
@@ -86,7 +88,7 @@ The backend checks run from the project root. See README.md for verified local c
 | 6 | Not started | User requested Phase 7 next |
 | 7 | Implemented locally, pending stack verification | Telemetry redaction/correlation test, lint, format, mypy and merged Compose config passed. |
 | 8 | Backend checks and measurement implemented; pending review, full gate incomplete | 53 tests pass locally and in Docker; Ruff, mypy and dependency compatibility pass. Normal/outage/recovery benchmark recorded in docs/en/PHASE_08_REPORT.md. UI absent; hosted CI unverified. |
-| 9 | Not started | Await phase review |
+| 9 | Backend submission implemented; pending review, full gate incomplete | 57 tests, Ruff, mypy and compatibility passed; source-snapshot Compose build, normal/empty/retry/partial/open/recovery demos passed. UI and final committed clean checkout pending. |
 
 ## Foundation refactor (2026-11-29)
 
@@ -94,3 +96,7 @@ The backend checks run from the project root. See README.md for verified local c
 - Moved configuration, lifecycle wiring and metrics routing out of main.py.
 - Generalized document aggregation to an ordered collection of provider ports.
 - Verified 50 tests in Docker; Ruff and mypy passed locally.
+
+## Phase 09 progress (2026-11-29)
+
+User requested Phase 09. Added independent default Compose mocks, asserted API demo, regression tests and submission documentation. Individual ADR acceptance is not inferred. See docs/en/PHASE_09_REPORT.md for exact commands/results and remaining gates. Stop for review; no Phase 06 implementation, commit, push or deployment performed.
