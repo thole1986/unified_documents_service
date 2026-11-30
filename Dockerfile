@@ -5,7 +5,7 @@ COPY requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
-COPY observability/*.py ./observability/
+COPY observability/__init__.py observability/telemetry.py ./observability/
 COPY mock-services ./mock-services
 
 USER 65534:65534
