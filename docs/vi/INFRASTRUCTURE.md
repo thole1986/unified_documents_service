@@ -1,217 +1,173 @@
-# Tầng infrastructure hoạt động như thế nào?
+﻿# Đọc hiểu tầng infrastructure qua một lần tìm tài liệu
 
-Tầng này có hai module chính. [`http_provider.py`](../../app/infrastructure/http_provider.py)
-gọi một hệ thống upstream và chuyển phản hồi thành danh sách `Document`.
-[`resilience.py`](../../app/infrastructure/resilience.py) bọc lời gọi đó để
-giới hạn thời gian, số lần thử và số tác vụ đồng thời, đồng thời tạm ngừng
-gửi yêu cầu khi một nguồn lỗi nhiều lần.
+Giả sử một người tìm tài liệu của một xe. Sales đang bận và trả HTTP 503 ở lần đầu, còn Service trả một danh sách rỗng. Backend có nên thử lại Sales? Danh sách rỗng của Service có phải lỗi? Nếu thử Sales lần hai thành công thì người dùng thấy gì? Hai file này xử lý những phần khác nhau của cùng tình huống.
 
-## 1. Vị trí trong luồng tìm kiếm
+## 1. Ai gọi ai?
 
-```mermaid
-flowchart TD
-    UI[Trình duyệt] --> API[FastAPI kiểm tra VIN]
-    API --> S[SearchDocuments tạo một task mỗi nguồn]
-    S --> RS[ResilientProvider Sales]
-    S --> RV[ResilientProvider Service]
-    RS --> HS[HttpProvider Sales]
-    RV --> HV[HttpProvider Service]
-    HS --> MS[Mock Sales]
-    HV --> MV[Mock Service]
+```text
+Route tìm kiếm
+└── SearchDocuments.search(vin, request_id)
+    ├── ResilientProvider của Sales   → HttpProvider của Sales   → hệ thống Sales
+    └── ResilientProvider của Service → HttpProvider của Service → hệ thống Service
 ```
 
-1. Route chuẩn hóa và kiểm tra VIN. Nếu sai, trả HTTP 422 trước khi gọi
-   provider. [Route](../../app/api/documents.py)
-2. `SearchDocuments` gọi các provider qua giao diện `Provider`, gồm thuộc tính
-   `source` và hàm async `fetch_documents(vin)`. Tầng application tạo **một task
-   cho mỗi nguồn**, cho các task dùng chung deadline tra cứu và gom kết quả theo
-   thứ tự đăng ký. [Application](../../app/application/search.py)
-3. `make_lifespan` tạo client HTTPX riêng cho Sales và Service. Với mỗi client,
-   bootstrap dựng một `HttpProvider` rồi bọc nó trong một `ResilientProvider`.
-   Hai nguồn có pool, semaphore, queue và breaker riêng. Khi ứng dụng dừng,
-   `AsyncExitStack` đóng các client và tài nguyên tracing. [Bootstrap](../../app/bootstrap.py)
-4. Application chuyển lỗi dự kiến của mỗi nguồn thành trạng thái. Nếu còn nguồn
-   thành công, dữ liệu của nguồn đó vẫn có trong kết quả.
+Đọc từ trái sang phải khi gửi yêu cầu, từ phải sang trái khi nhận kết quả. **Upstream** trong tài liệu này là hệ thống được backend gọi, tức Sales hoặc Service. Mỗi nhánh chạy trong một task riêng. Route kiểm tra VIN trước khi tìm. VIN sai thì API trả 422 và hai nhánh đều chưa chạy. [Route](../../app/api/documents.py) · [SearchDocuments](../../app/application/search.py)
 
-## 2. `http_provider.py`: từ HTTP đến `Document`
+Cả hai class ở một nhánh đều có thuộc tính `source` và hàm async `fetch_documents(vin)`. Như vậy cả hai đáp ứng interface `Provider`. Khi ứng dụng khởi động, bootstrap tạo một HTTP client cho từng nguồn, truyền client vào `HttpProvider`, rồi truyền object đó vào `ResilientProvider`. Object bên ngoài cùng được đưa vào `SearchDocuments`. Thiết kế này cho phép đổi cách gọi HTTP hoặc kiểm thử bằng provider giả mà vẫn dùng cùng logic tìm kiếm. Các client sống qua nhiều request và được đóng khi thoát lifespan. [Bootstrap](../../app/bootstrap.py) · [ADR về ports và adapters](../en/adr/ADR-003-ports-and-adapters.md)
 
-### Gửi yêu cầu và giới hạn dữ liệu
+Trong ví dụ đầu bài, Sales nhận **một lượt gọi** từ application nhưng có thể gửi **hai yêu cầu HTTP**. Khi đọc code, hãy giữ riêng hai đơn vị này. Retry đếm từng lần thử. Breaker đánh giá kết quả cuối của cả lượt gọi cho một nguồn.
 
-`HttpProvider` nhận `source` và client đã có `base_url`. Nó tạo đường dẫn
-`/{source}/v1/vehicles/{vin}/documents` với tên nguồn viết thường. Origin
-đến từ cấu hình lúc khởi động. Client tắt `trust_env` và request tắt theo
-redirect. Header `X-Request-ID` lấy từ context của request hiện tại.
-OpenTelemetry bổ sung W3C trace context để trace nối được đến mock. Header
-`Accept-Encoding: identity` yêu cầu upstream trả body không nén.
+## 2. HttpProvider làm gì khi được phép gọi Sales?
 
-`client.stream("GET", ...)` mở response trong một async context manager.
-Adapter làm lần lượt như sau.
+Mở [http_provider.py](../../app/infrastructure/http_provider.py). Có thể đọc file theo ba đoạn sau.
 
-1. Yêu cầu HTTP 200. Mọi mã khác trở thành `PROVIDER_HTTP_ERROR`, kể cả
-   404, redirect hoặc 204. Chỉ 502, 503 và 504 được gắn cờ tạm thời ở bước này.
-2. Chỉ chấp nhận body không nén (`Content-Encoding` bằng `identity` hoặc
-   không có). Encoding khác là lỗi hợp đồng.
-3. Đọc body từng chunk. Trước khi thêm chunk, kiểm tra kích thước tổng tối đa
-   1 MiB. Nếu vượt giới hạn, thất bại ngay. Context manager đóng luồng khi
-   thành công, gặp lỗi hoặc bị hủy.
-4. Sau khi đọc xong, dùng Pydantic để parse JSON theo schema của nguồn.
-   Phần parse chạy đồng bộ trong bộ nhớ với đầu vào đã được giới hạn kích thước.
+### Đoạn 1 — Khai báo hình dạng dữ liệu mà mỗi nguồn gửi về
 
-### Ánh xạ hai schema
+`SalesPayload` và `ServicePayload` mô tả toàn bộ JSON. `SalesRow` và `ServiceRow` mô tả **một phần tử** trong danh sách của JSON đó. Các class kế thừa `BaseModel` để Pydantic kiểm tra trường bắt buộc và kiểu dữ liệu. Bí danh `Text` dùng `Annotated` để gắn hai điều kiện vào kiểu `str`. Giá trị phải thực sự là chuỗi và có ít nhất một ký tự. Ví dụ số nguyên `42` sẽ bị từ chối ở trường ID, còn chuỗi `"42"` hợp lệ.
 
-| Ý nghĩa | Sales | Service | Model chuẩn |
-| --- | --- | --- | --- |
-| VIN trong envelope | `vehicleVin` | `vin` | `vin` |
-| Danh sách | `salesDocuments` | `records` | Danh sách `Document` |
-| Mã tài liệu nguồn | `documentId` | `id` | `external_id` |
-| Loại | `documentType` | `category` | `document_type` |
-| Tiêu đề | `documentName` | `title` | `title` |
-| Thời gian tạo | `createdAt` | `created_date` | `created_at` (UTC) |
+| Ý nghĩa | Trường Sales | Trường Service |
+|---|---|---|
+| Xe nào | `vehicleVin` | `vin` |
+| Danh sách nằm ở đâu | `salesDocuments` | `records` |
+| Mã tài liệu của nguồn | `documentId` | `id` |
+| Loại tài liệu | `documentType` | `category` |
+| Tiêu đề | `documentName` | `title` |
+| Thời điểm tạo | `createdAt` | `created_date` |
 
-Pydantic yêu cầu các trường văn bản có kiểu chuỗi và độ dài tối thiểu một ký
-tự. VIN trong envelope phải khớp chính xác VIN đã gửi. Adapter kiểm tra giới
-hạn 1.000 dòng trước khi khử trùng lặp. Timestamp phải parse được bằng
-`datetime.fromisoformat`, có timezone và đổi được sang UTC. Loại chưa biết
-được ánh xạ thành `OTHER`.
+### Đoạn 2 — fetch_documents gửi GET và đọc phản hồi
 
-Hai nguồn có thể cùng trả mã `001`. Adapter tạo `sales:001` và `service:001`
-và luôn giữ `source`, nên danh sách tổng hợp giữ cả hai. Trong cùng một nguồn,
-nếu hai dòng có cùng ID và cùng `Document` sau chuẩn hóa, adapter gộp lại.
-Nếu hai dòng cùng ID nhưng khác nội dung sau chuẩn hóa, toàn bộ phản hồi
-của nguồn đó là `PROVIDER_INVALID_PAYLOAD`. Danh sách rỗng hợp lệ là thành
-công. Thứ tự hiển thị do application quyết định, theo thời gian giảm dần
-rồi ID tăng dần khi trùng thời gian.
+1. `__init__` giữ lại nguồn và client đã được bootstrap cấu hình địa chỉ gốc. Với Sales, đường dẫn tương đối là `/sales/v1/vehicles/{vin}/documents`. Request tắt chuyển hướng. Nếu upstream trả 302, adapter xử lý chính phản hồi 302 đó.
+2. Header `X-Request-ID` lấy giá trị từ context của request hiện tại. `inject(headers)` thêm trace context hiện có để nối dấu vết giữa các dịch vụ. `Accept-Encoding: identity` yêu cầu body không nén.
+3. `async with client.stream(...)` giữ response mở trong lúc đọc. Adapter kiểm tra status trước. Chỉ HTTP 200 đi tiếp. Mọi status khác tạo `ProviderError` chứa mã HTTP gốc. Vì vậy HTTP 204 cũng là lỗi ở đây. Cách nguồn báo “không có tài liệu” là trả 200 với danh sách rỗng đúng schema.
+4. Adapter kiểm tra `Content-Encoding`. Header vắng mặt được hiểu là `identity`. Giá trị khác bị từ chối. `async for` lấy từng phần body, kiểm tra kích thước **trước** khi nối vào `bytearray`. `MAX_BYTES` bằng 1.048.576 byte (1 MiB). Cách đọc này cho phép dừng ngay khi phần tiếp theo sẽ khiến tổng vượt giới hạn.
+5. Ra khỏi `async with`, response được đóng cả khi có lỗi. Nếu đã đọc đủ body, adapter gọi `_parse(body, vin)`. Phần đọc mạng là async. Phần kiểm tra JSON và tạo object chạy đồng bộ trong bộ nhớ.
 
-### Các lỗi được chuyển thành `ProviderError`
+### Đoạn 3 — _parse chuyển JSON thành Document dùng chung
 
-| Tình huống | Mã lỗi | Có thể retry? | Tính vào breaker nếu là kết quả cuối? |
-| --- | --- | --- | --- |
-| HTTP 502, 503, 504 | `PROVIDER_HTTP_ERROR` | Có | Có |
-| HTTP 5xx khác | `PROVIDER_HTTP_ERROR` | Không | Có |
-| HTTP ngoài 200 và ngoài 5xx, gồm 429 | `PROVIDER_HTTP_ERROR` | Không | Không |
-| `ConnectTimeout`, `ReadTimeout` | `PROVIDER_TIMEOUT` | Có | Có |
-| Timeout ghi | `PROVIDER_TIMEOUT` | Không | Có |
-| `ConnectError`, `ReadError` | `PROVIDER_TRANSPORT_ERROR` | Có | Có |
-| Lỗi mạng còn lại trong nhóm được bắt hoặc `RemoteProtocolError` | `PROVIDER_TRANSPORT_ERROR` | Không | Có |
-| `PoolTimeout` | `PROVIDER_OVERLOADED` | Không | Không |
-| Sai encoding, kích thước, JSON, schema, VIN, timestamp hoặc trùng ID xung đột | `PROVIDER_INVALID_PAYLOAD` | Không | Có |
+Ví dụ dưới đây rút gọn VIN thành `<VIN>` để tập trung vào phép ánh xạ. Giả sử Sales trả body sau, với VIN thực tế khớp VIN yêu cầu.
 
-Cờ retry chỉ xác định lỗi **đủ điều kiện**. `ResilientProvider` vẫn kiểm tra
-giới hạn số lần và thời gian còn lại. Các exception ngoài nhóm dự kiến
-đi tiếp lên trên. Hủy task cũng đi tiếp lên trên để các lớp chạy cleanup.
+```json
+{
+  "vehicleVin": "<VIN>",
+  "salesDocuments": [{
+    "documentId": "42",
+    "documentType": "INVOICE",
+    "documentName": "Hóa đơn mẫu",
+    "createdAt": "2025-01-06T10:00:00+07:00"
+  }]
+}
+```
 
-## 3. `resilience.py`: một lời gọi logic có thể có nhiều attempt
+1. Nhánh Sales gọi `SalesPayload.model_validate_json(body, strict=True)`. Nhánh Service làm tương tự với `ServicePayload`. Mỗi nhánh đưa một dòng về cùng thứ tự `(external_id, kind, title, timestamp)`. Từ đây logic xử lý hai nguồn giống nhau.
+2. Adapter so sánh VIN trong body với VIN yêu cầu và kiểm tra tối đa 1.000 dòng. Giới hạn này áp dụng sau khi parse schema và trước khi gộp dòng trùng. VIN sai khiến cả phản hồi của nguồn thất bại để tránh trả nhầm tài liệu xe khác.
+3. `datetime.fromisoformat` đọc thời điểm. Adapter yêu cầu có múi giờ và chuyển sang UTC. Trong ví dụ, 10 giờ tại UTC+7 trở thành **03:00 UTC cùng ngày**. Chuỗi ngày sai, thiếu múi giờ hoặc tràn giá trị khi đổi sang UTC đều bị báo lỗi hợp đồng.
+4. Adapter tạo `Document` với `id="sales:42"`, `external_id="42"`, `source="SALES"`, VIN đã kiểm tra, tiêu đề, thời điểm UTC và loại `INVOICE`. Tiền tố nguồn cho phép giữ cả `sales:42` lẫn `service:42` nếu hai hệ thống dùng cùng mã. Loại chưa có trong enum được chuyển thành `OTHER`. [Model Document](../../app/domain/documents.py)
+5. Dictionary `documents` dùng `external_id` làm khóa **trong phản hồi này**. Ở biểu thức `documents.get(external_id, document)`, mặc định là chính document mới. Với ID xuất hiện lần đầu, phép so sánh luôn bằng nhau và dòng được lưu. Nếu đã có ID, code so sánh hai document sau chuẩn hóa. Giống hệt thì gộp một bản. Khác nhau, ví dụ đổi tiêu đề, thì báo lỗi cho toàn bộ phản hồi của nguồn.
+6. Hàm trả `list(documents.values())`. Một danh sách đầu vào rỗng hợp lệ cho kết quả `[]`. Nếu Pydantic phát hiện JSON hoặc model sai, `except ValidationError` chuyển thành `ProviderError(CONTRACT)`. `raise ... from exc` giữ nguyên nhân gốc cho việc chẩn đoán. Việc gộp nhiều nguồn và sắp theo ngày giảm dần, rồi ID tăng dần khi ngày trùng nhau, thuộc về application.
 
-`ResilientProvider.fetch_documents` giữ giao diện giống adapter. Một **lời
-gọi logic** là một nguồn xử lý một lượt tra cứu, tính từ lúc kiểm tra breaker
-cho đến khi thành công hoặc thất bại. Một **attempt** là một lần thực sự đi
-vào adapter, sau khi được breaker cho phép và lấy được permit.
+## 3. ResilientProvider quyết định khi nào gọi HttpProvider
 
-### Các giới hạn mặc định
+Mở [resilience.py](../../app/infrastructure/resilience.py). Khi lần theo debugger, thứ tự gọi là **fetch_documents → _fetch → _attempt → _upstream → provider.fetch_documents**. Lời gọi cuối cùng đi vào object bên trong, ở đây là `HttpProvider`. Khi retry, code quay lại `_attempt`.
 
-| Giới hạn | Giá trị | Phạm vi |
-| --- | --- | --- |
-| Deadline toàn lượt tìm kiếm | 3 s | Cùng deadline cho mọi nguồn |
-| Deadline một lời gọi provider | 2,5 s | Gồm đợi permit, attempt và backoff |
-| Deadline mỗi attempt | Tối đa 1 s | Bắt đầu sau khi lấy permit, bị chặn trên bởi deadline provider |
-| Timeout HTTPX connect / read / write / pool | 0,3 / 0,8 / 0,5 / 0,2 s | Các thao tác I/O của client |
-| Số attempt | Tối đa 3 | Gồm lần đầu. Probe chỉ có 1 |
-| Backoff | Hệ số 0,1 s, trần 0,5 s | Exponential ngẫu nhiên giữa các lần thử |
-| Bulkhead | 10 attempt chạy, tối đa 10 waiter | Mỗi nguồn, thời gian đợi tối đa 100 ms |
-| Breaker | 5 lỗi được tính, cooldown 30 s | Mỗi nguồn trong một process |
+### Bước 1 — Khởi tạo tài nguyên dùng chung cho các request của một nguồn
 
-Giá trị resilience lấy từ [`ResilienceSettings`](../../app/core/resilience_config.py).
-Timeout HTTPX được đặt ở [bootstrap](../../app/bootstrap.py). Deadline dùng
-đồng hồ đơn điệu. Timeout do `asyncio` thực hiện khi task nhường quyền chạy
-cho event loop. Nó không thể ngắt một đoạn Python đồng bộ đang thực thi.
+`__init__` lưu provider, cấu hình, tracer và metrics. Thuộc tính `source` trả lại tên nguồn từ provider bên trong. Mỗi wrapper tạo một `CircuitBreaker`, một `BoundedSemaphore` và biến đếm `waiters`. Vì có hai wrapper riêng nên Sales hết chỗ vẫn cho phép Service tiếp tục. Vì chúng sống theo lifespan nên request Sales kế tiếp nhìn thấy trạng thái breaker mà request Sales trước đó để lại. Mỗi process có trạng thái riêng.
 
-### Từng bước của `_fetch` và `_attempt`
+### Bước 2 — _fetch xin quyền từ circuit breaker
 
-1. `breaker.admit()` trả ticket thường hoặc ticket probe. Nếu circuit đang
-   mở và chưa hết cooldown, lời gọi dừng ngay với `PROVIDER_CIRCUIT_OPEN`.
-2. `_fetch` tạo deadline cho provider và cấu hình `AsyncRetrying`. Tenacity
-   chỉ retry `ProviderError` có `transient=True`. Trước khi ngủ, nó dừng
-   nếu đã hết số lần thử hoặc thời gian ngủ dự kiến chạm deadline.
-3. Mỗi `_attempt` kiểm tra generation của ticket trước và sau khi lấy
-   permit. Nếu queue đầy hoặc đợi quá 100 ms, trả
-   `PROVIDER_OVERLOADED`. Đây là từ chối cục bộ. Breaker không ghi nhận
-   đó là lỗi upstream.
-4. Sau khi lấy permit, attempt chỉ gọi adapter khi provider còn thời gian.
-   Deadline attempt là thời điểm sớm hơn trong hai mốc `now + 1s` và
-   deadline provider. Timeout của chính context attempt được đánh dấu tạm
-   thời. Khi context deadline provider hết hạn, `_fetch` chuyển lỗi đó
-   thành `PROVIDER_TIMEOUT` cuối cùng.
-5. Attempt nhả permit trong `finally`, kể cả lúc lỗi hoặc task bị hủy.
-   Backoff diễn ra sau khi nhả permit. `_fetch` gọi `breaker.finish()` một
-   lần với kết quả cuối, rồi cập nhật gauge trạng thái.
+Breaker trả lời câu hỏi “Với tình trạng gần đây của nguồn này, có cho phép bắt đầu lượt gọi mới không?”. `threshold` là số lỗi được tính để mở breaker. `cooldown` là thời gian tạm dừng. Code biểu diễn ba trạng thái bằng các trường dữ liệu sau.
 
-### Breaker và generation
+| Trạng thái | Cách nhận ra trong code | admit() làm gì? |
+|---|---|---|
+| CLOSED, hoạt động bình thường | `open_until is None` | Trả vé thường và cho đi tiếp. |
+| OPEN, đang tạm dừng | Có `open_until`, chưa đến mốc đó | Báo `CIRCUIT_OPEN` ngay trước khi xếp hàng hay gửi HTTP. |
+| HALF-OPEN, đang thử phục hồi | Đã qua mốc và một lượt đã đặt `probing=True` | Lượt đầu giữ vé thử gọi là **probe**. Các lượt đến trong khi probe chạy bị từ chối. |
 
-| Trạng thái | Điều kiện và hành vi |
-| --- | --- |
-| CLOSED | Nhận cuộc gọi bình thường. Thành công, kể cả rỗng, đặt số lỗi về 0. HTTP 5xx, timeout, lỗi transport và lỗi hợp đồng cuối cùng được tính. |
-| OPEN | Lỗi được tính thứ năm mở circuit và tăng generation. Trong cooldown, yêu cầu mới bị từ chối trước khi lấy permit hoặc gọi HTTP. |
-| HALF-OPEN | Lời gọi đầu tiên sau cooldown giữ chỗ probe. Các lời gọi khác bị từ chối trong lúc probe đang chạy. Probe thành công đóng circuit. Probe thất bại thuộc nhóm được tính mở cooldown mới. |
+Hết cooldown không tự phát sinh HTTP. Phải có lượt gọi mới đến thì `admit()` mới cấp vé probe. `Ticket` là dataclass bất biến gồm `probe` (đây có phải lượt thử phục hồi?) và `generation` (vé thuộc phiên trạng thái nào?). Các hàm chuyển trạng thái không có `await`, nên một task khác trên cùng event loop không thể chen vào giữa thao tác kiểm tra và đặt cờ probe.
 
-Lỗi thuộc nhóm loại trừ như 4xx, overload và cancellation không tăng số lỗi
-và không xóa số đã tích lũy. Nếu probe có kết quả bị loại trừ hoặc bị hủy,
-`finish()` trả chỗ để lượt đến sau có thể probe lại khi cooldown đã hết.
-Các thao tác kiểm tra và đổi trạng thái nằm trong `admit()`, `check()` và
-`finish()`, đều chạy không có `await` trên một event loop.
+### Bước 3 — _fetch chia ngân sách thời gian và thiết lập retry
 
-Ví dụ, task A đã gọi HTTP với generation 0. Task B thất bại, mở circuit và
-đổi generation thành 1. Kết quả muộn của A vẫn có thể được trả cho người gọi
-của A, nhưng `finish()` bỏ qua ticket cũ khi cập nhật trạng thái. Nếu A
-đang đợi slot hoặc chuẩn bị thử lại, lần kiểm tra ticket kế tiếp chặn attempt
-đó. Cơ chế này giữ trạng thái mới ngay cả khi completion về sai thứ tự.
-Mỗi process có breaker riêng, nên restart backend tạo trạng thái mới.
+Các con số sau là **giá trị mặc định**. Mốc deadline dùng đồng hồ đơn điệu, phù hợp để đo khoảng thời gian dù đồng hồ lịch thay đổi. [Cấu hình resilience](../../app/core/resilience_config.py) · [Cấu hình HTTPX](../../app/bootstrap.py)
 
-## 4. Đọc kết quả và quan sát trong demo
+| Phạm vi | Mặc định | Thời gian được tính |
+|---|---|---|
+| Cả lượt tìm kiếm | 3 giây | Application áp cùng mốc kết thúc lên cả hai nhánh. |
+| Một nguồn | 2,5 giây | Bao gồm chờ chỗ, gọi adapter và nghỉ giữa các lần thử. |
+| Một lần gọi adapter | 1 giây | Bắt đầu sau khi có chỗ và kết thúc muộn nhất tại deadline của nguồn. |
+| Chờ chỗ ở wrapper | 100 ms | Chỉ áp dụng khi lấy semaphore. |
+| HTTPX | Connect 0,3 s, read 0,8 s, write 0,5 s, pool 0,2 s | Giới hạn của từng thao tác I/O hoặc chờ kết nối từ pool của client. |
 
-| Kết quả từ một nguồn | Provider status | `document_count` |
-| --- | --- | --- |
-| Thành công có dữ liệu / rỗng | `SUCCESS` / `EMPTY` | Số tài liệu / 0 |
-| Lỗi HTTP, transport hoặc hợp đồng | `FAILED` | `null` |
-| Hết thời gian / quá tải / circuit mở | `TIMEOUT` / `OVERLOADED` / `CIRCUIT_OPEN` | `null` |
+`AsyncRetrying` của Tenacity gọi lại `_attempt` khi `is_transient(error)` nhận được một `ProviderError` có cờ `transient=True`. Lượt thường tối đa ba lần **kể cả lần đầu**. Probe chỉ có một lần. `wait_random_exponential` chọn thời gian nghỉ ngẫu nhiên với hệ số mặc định 0,1 giây và trần 0,5 giây để các request bớt thử lại cùng lúc.
 
-Với hai nguồn, cả hai thành công thì search trả `COMPLETE/200`. Một nguồn
-thành công thì trả `PARTIAL/200`, kể cả nguồn đó trả 0 tài liệu. Khi cả hai
-thất bại, API trả `UNAVAILABLE/503` cùng envelope. Lỗi lập trình ngoài các
-lỗi dự kiến đi tới handler HTTP 500 được làm sạch.
+Hàm con `stop` kiểm tra số lần đã thử và mốc sau khoảng nghỉ dự kiến. Ví dụ, nguồn còn 80 ms mà lần nghỉ tiếp theo cần 120 ms thì dừng ngay. `reraise=True` đưa lỗi lần cuối về cho caller. `before_sleep` tăng bộ đếm retry khi đã lên lịch nghỉ. Nếu task bị hủy lúc nghỉ thì lần HTTP tiếp theo chưa xảy ra.
 
-- **Sales flaky.** Mock Sales trả 503 ở lần đầu sau khi tạo lại container.
-  Policy đợi ngắn rồi thử lại. Nếu lần sau thành công, search trả
-  `COMPLETE` và bộ đếm retry tăng. Breaker nhận một lần thành công logic.
-- **Sales unavailable.** Một search có thể gồm ba lần Sales trả 503. Khi
-  hết retry, breaker tính **một** lỗi. Sau năm lời gọi logic thất bại được
-  tính, search tiếp theo thấy Sales `CIRCUIT_OPEN`. Service vẫn trả dữ liệu
-  và UI hiển thị partial. Đổi Sales về normal, giữ nguyên backend và chờ
-  cooldown. Search tiếp theo có thể làm probe và khôi phục `COMPLETE`.
-- **Sales rate_limited.** Mock trả 429. Adapter giữ trạng thái HTTP trong
-  lỗi nội bộ để policy phân loại. Nguồn thất bại cho search hiện tại và
-  không lên lịch retry, kể cả khi response có `Retry-After`.
+`asyncio.timeout_at(deadline)` bao toàn bộ vòng thử. Khi chính ngân sách này hết, `_fetch` chuyển thành `ProviderError(TIMEOUT)`. Các chỗ bắt `TimeoutError` đều kiểm tra `.expired()` trên context tương ứng để phân biệt timeout do chính context tạo với lỗi trùng kiểu phát sinh ở bên trong. Timeout của asyncio có hiệu lực khi event loop có cơ hội chạy, nên nó không ngắt ngang đoạn parse JSON đồng bộ.
 
-Trong telemetry, `provider.call` mô tả cuộc gọi logic, kể cả một cuộc gọi bị
-circuit từ chối. `provider.attempt` mô tả lần đi vào adapter. Vì thế số
-attempt không tăng khi circuit đang mở. Bộ đếm retry phản ánh lần được lên
-lịch, nên có thể đã tăng trước khi task bị hủy trong backoff. Gauge breaker
-dùng 0 cho closed, 1 cho open và 2 khi có probe đang chạy. Gauge cập nhật
-khi có chuyển trạng thái trong luồng xử lý cuộc gọi. Request ID và trace ID
-dùng để đối chiếu các sự kiện. Metric labels không chứa VIN, URL hay tiêu đề
-tài liệu. [PromQL](GRAFANA_PROMQL.md)
+### Bước 4 — _attempt lấy chỗ và kiểm tra vé lần nữa
 
-## 5. Đối chiếu với kiểm thử
+1. `breaker.check(ticket)` so generation của vé với generation hiện tại. Vé đã cũ thì dừng.
+2. `_acquire()` dùng semaphore để giới hạn mặc định 10 lần gọi đồng thời cho một nguồn. Nếu đã hết chỗ và có đủ 10 người đang đợi thì từ chối ngay với `OVERLOAD`. Nếu còn quyền đợi, hàm tăng `waiters` rồi chờ `slots.acquire()` tối đa 100 ms. Hết timeout chờ cũng là `OVERLOAD`. Khối `finally` giảm `waiters` trong cả trường hợp lấy được chỗ, lỗi hoặc bị hủy.
+3. Sau `await`, trạng thái có thể đã đổi. Vì thế `_attempt` kiểm tra vé **lần thứ hai**. Ví dụ A đang đợi thì B làm breaker mở. Khi A lấy được chỗ, vé cũ của A bị chặn trước khi gọi HTTP.
+4. Nếu đã hết deadline nguồn, trả `TIMEOUT`. Nếu còn thời gian, `min(deadline, now + attempt_timeout)` chọn mốc sớm hơn. Chẳng hạn nguồn còn 300 ms thì lần này có tối đa 300 ms. Khi timeout của chính attempt hết hạn, lỗi được gắn cờ tạm thời.
+5. `_upstream(vin)` gọi adapter. Sau khi đã lấy được chỗ, `finally: self.slots.release()` trả chỗ dù thành công, lỗi, vé cũ hay task bị hủy. Khoảng nghỉ retry xảy ra **sau khi trả chỗ**, cho phép request khác sử dụng nó.
 
-- [Search tests](../../tests/test_search.py) dùng event barrier chứng minh
-  hai nguồn chạy chồng thời gian, kiểm tra chuẩn hóa, thứ tự, kết quả rỗng,
-  lỗi upstream và VIN sai không gọi provider.
-- [Resilience tests](../../tests/test_resilience.py) kiểm tra giới hạn retry,
-  deadline, bỏ backoff vượt ngân sách, cô lập bulkhead, trả permit,
-  probe duy nhất, cancellation và completion thuộc generation cũ.
-- [Lifecycle tests](../../tests/test_quality.py) kiểm tra hai HTTPX client
-  riêng được đóng khi thoát lifespan với exception.
-- [Telemetry tests](../../tests/test_telemetry.py) kiểm tra trace context,
-  request ID, metrics và dữ liệu nhạy cảm trong telemetry.
-- [Hướng dẫn chạy](HUONG_DAN_CHAY_SERVICE.md) và
-  [báo cáo Phase 09](../en/PHASE_09_REPORT.md) cho biết cách tái hiện và các
-  kết quả đã quan sát trên stack Compose.
+### Bước 5 — Phân biệt lỗi được retry với lỗi được tính vào breaker
+
+Adapter gắn loại lỗi và cờ tạm thời. Wrapper quyết định có đủ thời gian thử lại và cuối lượt có tăng `failures` hay không. Hai quyết định này trả lời hai câu hỏi khác nhau. Chẳng hạn payload sai rất có thể vẫn sai nếu gửi lại ngay, nhưng nó vẫn là bằng chứng nguồn đang trả dữ liệu không dùng được.
+
+| Điều xảy ra | Mã nội bộ | Đủ điều kiện retry? | Tăng failures nếu là lỗi cuối của vé hiện hành? |
+|---|---|---|---|
+| HTTP 502, 503, 504 | HTTP | Có | Có |
+| HTTP 5xx khác, ví dụ 500 | HTTP | Không | Có |
+| HTTP khác 200 và ngoài 5xx, gồm 302, 404, 429 | HTTP | Không | Không |
+| HTTPX ConnectTimeout hoặc ReadTimeout | TIMEOUT | Có | Có |
+| HTTPX PoolTimeout, tức chờ kết nối cục bộ | OVERLOAD | Không | Không |
+| Timeout HTTPX khác, ví dụ WriteTimeout | TIMEOUT | Không | Có |
+| ConnectError hoặc ReadError | TRANSPORT | Có | Có |
+| NetworkError còn lại hoặc RemoteProtocolError | TRANSPORT | Không | Có |
+| Sai encoding, quá dung lượng, JSON/schema sai hoặc dòng dữ liệu vi phạm quy tắc ở phần 2 | CONTRACT | Không | Có |
+| Hết thời gian riêng của attempt | TIMEOUT | Có | Có |
+| Hết ngân sách nguồn | TIMEOUT | Không | Có |
+| Hàng đợi đầy hoặc đợi chỗ quá lâu | OVERLOAD | Không | Không |
+| Breaker chặn | CIRCUIT_OPEN | Không | Không |
+
+Trong adapter, `except httpx.PoolTimeout` đặt trước `except httpx.TimeoutException` vì lỗi chờ pool cũng thuộc họ timeout. Thứ tự này giúp nhận diện quá tải cục bộ. Các exception ngoài nhóm dự kiến đi tiếp lên caller. Cancellation cũng truyền lên, cho phép application hủy các task và các khối `finally` thu hồi tài nguyên.
+
+### Bước 6 — finish cập nhật trạng thái đúng một lần cho vé đã cấp
+
+`_fetch` đặt `result="excluded"` trước khi thử. Khi nhận được danh sách, kể cả danh sách rỗng, nó đổi thành `success`. Khi bắt được lỗi thuộc nhóm được tính ở bảng trên, nó đổi thành `failure`. Trong `finally`, `breaker.finish(ticket, result)` dùng kết quả này như sau.
+
+- **Success** đặt `failures=0`. Nếu là probe, đóng breaker bằng `open_until=None` và tăng generation.
+- **Failure** tăng `failures` một lần. Với mặc định, lỗi được tính thứ năm mở breaker trong 30 giây và tăng generation. Nếu probe thất bại thuộc nhóm này thì mở lại ngay với cooldown mới.
+- **Excluded** giữ nguyên số lỗi tích lũy. Ví dụ, bốn lượt lỗi 503, một lượt 429, rồi một lượt lỗi 503 nữa vẫn đủ năm lỗi được tính. Nếu probe bị hủy hoặc có kết quả excluded, `finish` nhả quyền probe để lượt sau có thể thử.
+- **Vé cũ** khiến `finish` trả về ngay. Giả sử A đã gửi HTTP ở generation 0. Trong lúc đợi A, B làm breaker mở và tăng lên generation 1. A có thể trả dữ liệu thành công cho caller của A. Tuy nhiên, kết quả đến muộn ấy không xóa lỗi hay đóng breaker của generation 1. Đây là lý do cần generation bên cạnh thời điểm cooldown.
+
+## 4. Đọc trace và kết quả người dùng thấy
+
+`fetch_documents` tạo span `provider.call` bao quanh cả lượt gọi khi có tracer. Nó ghi thời gian, kết quả `SUCCESS`, `EMPTY`, mã lỗi hoặc `CANCELLED`, đồng thời phát event `provider_call`. `_upstream` tạo span con `provider.attempt` cho mỗi lần thật sự đi vào adapter. Ở cấp attempt, nhận được danh sách rỗng vẫn là `SUCCESS`. Ở cấp call, code phân biệt `EMPTY` để biết nguồn đã trả lời nhưng không có tài liệu.
+
+Trong hai hàm trên, nếu thiếu tracer, code đi thẳng vào hàm bên trong. Khi có tracer và metrics, `inflight` tăng trước và giảm sau mỗi lần vào adapter, `attempts` đếm các lần đó, `calls` và `provider_latency` đo cả lượt. `outcome` khởi đầu là `ERROR` để lỗi bất ngờ vẫn có kết quả quan sát được trong `finally`. Hai cờ `record_exception=False` và `set_status_on_exception=False` tắt việc tự ghi exception và tự đặt status trên các span này. Code tự ghi kết quả qua thuộc tính `provider.outcome`. Nhãn metric dùng nguồn và kết quả, tránh dùng VIN hay nội dung tài liệu.
+
+`_record_breaker` cập nhật gauge nếu có metrics, kể cả khi khởi tạo. Giá trị 0 nghĩa là closed, 1 là open, 2 là probe đang chạy. Một lượt bị từ chối ngay vì breaker mở có thể có span call nhưng không có span attempt. [Truy vấn Grafana](GRAFANA_PROMQL.md)
+
+Quay lại ví dụ đầu bài, giả sử còn thời gian và Sales thành công ở lần hai.
+
+| Quan sát | Sales | Service |
+|---|---|---|
+| HTTP | Lần 1 trả 503, lần 2 trả 200 có một tài liệu | Một lần trả 200 với danh sách rỗng |
+| Breaker nhận khi kết thúc | Một success | Một success |
+| Application ghi cho nguồn | SUCCESS, document_count bằng 1 | EMPTY, document_count bằng 0 |
+
+Kết quả chung là **COMPLETE, HTTP 200, tổng một tài liệu**. Nếu Sales trả 503 đến hết số lần thử, breaker Sales chỉ tính **một** failure. Khi đó Service vẫn thành công và kết quả chung là **PARTIAL, HTTP 200, tổng không tài liệu**. Người dùng cần thấy Sales đã lỗi vì danh sách vẫn có thể thiếu dữ liệu. Nếu cả hai nguồn đều lỗi dự kiến, API trả **UNAVAILABLE, HTTP 503**. Trong kết quả từng nguồn, lỗi có `document_count=null`, còn nguồn trả rỗng hợp lệ có `document_count=0`. [Logic tổng hợp](../../app/application/search.py)
+
+## 5. Đọc test để kiểm tra lại cách hiểu
+
+| Câu hỏi khi đọc code | Test nên mở |
+|---|---|
+| Hai nguồn có chạy chồng thời gian và dữ liệu được chuẩn hóa ra sao? | `test_providers_overlap_and_results_are_normalized` dùng đồng bộ giữa hai nhánh. [Test search](../../tests/test_search.py) |
+| Tại sao cần cả vé probe lẫn generation? | `test_open_single_probe_and_stale_success` dựng tình huống một kết quả cũ về muộn. [Test resilience](../../tests/test_resilience.py) |
+| Khi bị hủy hoặc quá tải, quyền probe và chỗ chạy có được trả lại? | `test_cancelled_probe_releases_reservation` và `test_bulkhead_isolation_and_no_permit_leak`. [Test resilience](../../tests/test_resilience.py) |
+| Retry có bỏ khoảng nghỉ vượt deadline và breaker xử lý lỗi excluded thế nào? | `test_retry_skips_backoff_that_cannot_fit` và `test_excluded_failure_does_not_reset_breaker`. [Test resilience](../../tests/test_resilience.py) |
+| Client của từng nguồn đóng ở đâu và telemetry được kiểm tra thế nào? | [Test lifespan](../../tests/test_quality.py) · [Test trace, metrics và redaction](../../tests/test_telemetry.py) |
+
+Để theo dõi các trạng thái này trên stack Compose, xem [hướng dẫn chạy service](HUONG_DAN_CHAY_SERVICE.md) và [báo cáo demo Phase 09](../en/PHASE_09_REPORT.md).

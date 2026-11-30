@@ -33,6 +33,11 @@ class ProviderError(Exception):
 
 
 class Provider(Protocol):
+    """Fetch documents from one source for SearchDocuments.
+
+    See app/bootstrap.py for the providers passed to SearchDocuments.
+    """
+
     @property
     def source(self) -> str: ...
 
@@ -95,6 +100,11 @@ async def query(
 
 
 class DocumentSearch(Protocol):
+    """Search across providers on behalf of the documents API route.
+
+    See app/bootstrap.py for the implementation assigned to app.state.search.
+    """
+
     async def search(self, vin: str, request_id: str) -> SearchResult: ...
 
 

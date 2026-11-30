@@ -7,7 +7,7 @@ RUN pip install --no-cache-dir -r requirements-dev.txt
 
 COPY --chown=65534:65534 pyproject.toml ./
 COPY --chown=65534:65534 app ./app
-COPY --chown=65534:65534 observability/*.py ./observability/
+COPY --chown=65534:65534 observability/__init__.py observability/telemetry.py ./observability/
 COPY --chown=65534:65534 mock-services ./mock-services
 COPY --chown=65534:65534 tests ./tests
 COPY --chown=65534:65534 scripts ./scripts
